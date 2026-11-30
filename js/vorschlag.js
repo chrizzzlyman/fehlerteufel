@@ -1,5 +1,5 @@
 // Schlägt zu einem Kindertext die richtige Schreibung vor. Die Lehrkraft prüft den Vorschlag.
-import { vergleiche } from "./regeln.js";
+import { istEinzelwort, vergleiche } from "./regeln.js";
 
 const ARTIKEL = new Set("der die das den dem des ein eine einen einem einer eines mein meine meinen meinem meiner dein deine deinen sein seine seinen seinem ihre ihren unser unsere kein keine keinen im am zum zur ins beim vom".split(" "));
 const PRONOMEN = new Set("ich du er sie es wir ihr man".split(" "));
@@ -144,18 +144,23 @@ export class Vorschlag {
   }
 
   /** Vorschlag für ein einzelnes Wort (ohne Satzanfang) */
-  wort(w, { davor = "", davor2 = "", danach = "", mitten = false } = {}) {
+  wort(w, { davor = "", davor2 = "", danach = "", mitten = false, einzeln = false } = {}) {
     const klein = w.toLowerCase();
     const formen = this.lex.formen(klein);
     if (formen.length) {
       const g = this.lex.grossForm(klein), k = this.lex.kleinForm(klein);
-      let wahl;
+      let wahl, offen = false;
       if (g && !k) wahl = g.wort;
       else if (k && !g) wahl = k.wort;
       else if (PRONOMEN.has(davor)) wahl = k.wort;
       else if (ARTIKEL.has(davor2) && this.lex.istAdjektiv(davor) && !k.art) wahl = g.wort; // den großen …
       else if (ARTIKEL.has(davor)) wahl = danach && this.lex.grossForm(danach) && !this.lex.kleinForm(danach) ? k.wort : g.wort;
-      else wahl = istGross(w) ? g.wort : k.wort;
+      else if (einzeln) {
+        // ohne Satz entscheidet die Häufigkeit („schule“ → Schule, „essen“ und „leben“ bleiben klein)
+        const grundform = k.art.includes("v") && k.klein.endsWith("n");
+        wahl = istGross(w) || g.rang * 2 < k.rang || (g.rang < k.rang && !grundform) ? g.wort : k.wort;
+        offen = true;
+      } else wahl = istGross(w) ? g.wort : k.wort;
       if ((davor === "nach" || davor === "zu") && klein === "hause") wahl = "Hause";
       else if (NICHTS.has(davor) && /es$/.test(klein) && k?.art.includes("a")) wahl = gross(klein); // etwas Neues
       const rang = Math.min(...formen.map((e) => e.rang));
@@ -169,7 +174,7 @@ export class Vorschlag {
           return { wort: besser.wort, unsicher: true, alternativen: [wahl, ...alternativen, ...weitere] };
         }
       }
-      return { wort: wahl, unsicher: false, alternativen };
+      return { wort: wahl, unsicher: offen && wahl !== w, alternativen };
     }
 
     const liste = this.sortiert(w);
@@ -197,7 +202,7 @@ export class Vorschlag {
    * Korrigiert einen ganzen Text. Satzzeichen und Zeilen bleiben, wie das Kind sie gesetzt hat.
    * Rückgabe: { korrigiert, pruefen: [{ nr, geschrieben, vorschlag, alternativen, unsicher }] }
    */
-  text(eingabe, modus = "text") {
+  text(eingabe, modus = "text", einzel = modus === "woerter" || istEinzelwort(eingabe)) {
     const text = eingabe.normalize("NFC");
     const treffer = [...text.matchAll(/[A-Za-zÄÖÜäöüßé]+(?:['’-][A-Za-zÄÖÜäöüßé]+)*/g)];
     const teile = [];
@@ -209,7 +214,7 @@ export class Vorschlag {
       let roh = m[0];
       let bis = m.index + roh.length;
       const zwischen = text.slice(ende, m.index);
-      const satzanfang = modus !== "woerter" && (nr === 0 || /[.!?]["“”«»]?\s*["„“«»]?\s*$|:\s*["„“«»]\s*$/.test(zwischen));
+      const satzanfang = !einzel && (nr === 0 || /[.!?]["“”«»]?\s*["„“«»]?\s*$|:\s*["„“«»]\s*$/.test(zwischen));
       const naechstes = treffer[i + 1];
       const nurLeer = naechstes && /^[ \t]+$/.test(text.slice(bis, naechstes.index));
 
@@ -238,7 +243,7 @@ export class Vorschlag {
         }
       }
       vorschlag ||= this.wort(roh, {
-        davor, davor2: davor ? vorvorigesWort : "", mitten: modus !== "woerter" && !satzanfang,
+        davor, davor2: davor ? vorvorigesWort : "", mitten: !einzel && !satzanfang, einzeln: einzel,
         danach: nurLeer ? naechstes[0].toLowerCase() : "",
       });
       let wort = vorschlag.wort;
@@ -266,6 +271,9 @@ export class Vorschlag {
       ende = bis;
     }
     teile.push(text.slice(ende));
-    return { korrigiert: teile.join(""), pruefen };
+    const korrigiert = teile.join("");
+    // „ge malt“ wird erst durch die Korrektur zum Einzelwort
+    if (!einzel && istEinzelwort(korrigiert)) return this.text(eingabe, modus, true);
+    return { korrigiert, pruefen };
   }
 }

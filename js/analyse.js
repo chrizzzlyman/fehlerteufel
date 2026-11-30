@@ -1,5 +1,5 @@
 // Vergleicht den Kindertext mit der geprüften richtigen Fassung und sammelt Befunde.
-import { vergleiche } from "./regeln.js";
+import { vergleiche, istEinzelwort, BEGLEITER } from "./regeln.js";
 import { klassifiziere, vokalLaenge, CLUSTER } from "./klassifizieren.js";
 
 const MUSTER = /([A-Za-zÄÖÜäöüßé]+(?:['’-][A-Za-zÄÖÜäöüßé]+)*)|(\d+)|(\.{3}|…|[.!?:;,])|(["„“”«»])/g;
@@ -133,12 +133,13 @@ function grossKlein(g, r, kontext, lex) {
   if (alleGross(g) && !alleGross(r)) return null; // reine Großbuchstabenschrift nicht werten
   const gG = hatGross(g), rG = hatGross(r);
   if (gG === rG) return null;
-  const { davor, davor2, satzanfang, modus } = kontext;
+  const { davor, davor2, satzanfang, einzel, erstes } = kontext;
   const c = r.toLowerCase();
+  if (einzel && erstes && BEGLEITER.test(r)) return null; // „Der Hund“ als Eintrag: beides ist in Ordnung
   if (rG) {
     if (satzanfang) return { fokus: "satzzeichen", zeichen: "SA", karten: ["19/2"], text: "Satzanfang klein" };
     if (c === "mal") return { fokus: "sonderfaelle", karten: ["46/2"], text: "„Mal“ großschreiben" };
-    if (modus !== "woerter" && ANREDE_SIE.has(r)) return { fokus: "sonderfaelle", karten: ["46/6"], text: "Anrede großschreiben" };
+    if (!einzel && ANREDE_SIE.has(r)) return { fokus: "sonderfaelle", karten: ["46/6"], text: "Anrede großschreiben" };
     if (ANREDE_DU.has(r)) return { fokus: "sonderfaelle", karten: ["46/7"], text: "Anrede im Brief" };
     return { fokus: "nomen", karten: nomenArt(r, davor, davor2, lex), text: "Nomen kleingeschrieben" };
   }
@@ -146,7 +147,7 @@ function grossKlein(g, r, kontext, lex) {
   if (ZEITADVERBIEN.has(c)) return { fokus: "nomen", karten: ["16/11"], text: "Zeitwort wie „abends“ großgeschrieben" };
   if (lex.istVerb(c)) return { fokus: "verb_adj", karten: ["17/1", "18/1"], text: "Verb großgeschrieben" };
   if (lex.istAdjektiv(c)) {
-    return { fokus: "verb_adj", karten: modus === "woerter" ? ["17/5", "17/6"] : ["17/6", "17/5"], text: "Adjektiv großgeschrieben" };
+    return { fokus: "verb_adj", karten: einzel ? ["17/5", "17/6"] : ["17/6", "17/5"], text: "Adjektiv großgeschrieben" };
   }
   return { fokus: "verb_adj", karten: ["18/5"], text: "Wort fälschlich großgeschrieben" };
 }
@@ -197,7 +198,7 @@ function zaehleGelegenheiten(richtig, satzanfang, lex, modus, z) {
   if (/[bdg](t|st|s)?$|ig|lich$|[bdg](?=[bcdfgkmpstvwz])/.test(c)) plus("verlaengern");
   if (/ä/.test(c)) plus("ableiten");
   if (/ß|ss|s$/.test(c)) plus("sz");
-  if (modus !== "woerter" && satzanfang) plus("satzzeichen");
+  if (satzanfang) plus("satzzeichen");
   if (hatGross(richtig) && !satzanfang) plus("nomen");
   if (!hatGross(richtig) && (lex.istVerb(c) || lex.istAdjektiv(c))) plus("verb_adj");
   if (["das", "dass", "man", "mann", "mal"].includes(c)) plus("sonderfaelle");
@@ -233,6 +234,13 @@ function redeStellungen(R) {
 
 const ZEICHENNAME = { ".": "Punkt", "?": "Fragezeichen", "!": "Ausrufezeichen", ":": "Doppelpunkt", '"': "Anführungszeichen", ",": "Komma", ";": "Strichpunkt" };
 
+// „Hund Baum Maus“: nur Nomen ohne Satzschlusszeichen ist eine Wörterliste
+function istNomenliste(tokens, lex) {
+  const w = tokens.filter((t) => t.art === "w");
+  return w.length > 1 && !tokens.some((t) => /^[.!?:"]$/.test(t.t)) &&
+    w.every((t) => hatGross(t.t) && !ARTIKEL.has(t.t.toLowerCase()) && lex.grossForm(t.t.toLowerCase()));
+}
+
 /**
  * modus: "text" (frei geschrieben) | "diktat" | "abschreiben" | "woerter"
  * beobachtungen: Liste aus "spiegel_bd", "spiegel_s", "punkte"
@@ -240,7 +248,8 @@ const ZEICHENNAME = { ".": "Punkt", "?": "Fragezeichen", "!": "Ausrufezeichen", 
 export function analysiere(geschrieben, richtig, { modus = "text", lex, beobachtungen = [] }) {
   const G = tokenisiere(geschrieben);
   const R = tokenisiere(richtig);
-  const satz = modus !== "woerter";
+  const einzel = modus === "woerter" || istEinzelwort(richtig) || istNomenliste(R, lex);
+  const satz = !einzel;
   const paare = ausrichten(satz ? G : G.filter((t) => t.art !== "z"), satz ? R : R.filter((t) => t.art !== "z"));
   const Rg = satz ? R : R.filter((t) => t.art !== "z");
 
@@ -308,7 +317,8 @@ export function analysiere(geschrieben, richtig, { modus = "text", lex, beobacht
       davor: Rg[j - 1]?.t.toLowerCase() || "",
       davor2: Rg[j - 2]?.t.toLowerCase() || "",
       satzanfang: anfang[j],
-      modus,
+      einzel,
+      erstes: j === 0 || BEGLEITER.test(r[0].t),
     };
 
     if (g.length === 2 || r.length === 2) {

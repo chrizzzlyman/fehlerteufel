@@ -17,6 +17,7 @@ passende Karten aus den Rechtschreibboxen I–III (Beate Leßmann). Die Karten s
 
 1. Kind wählen (nur Kürzel) und Art des Textes wählen.
 2. Den Text **genau mit den Fehlern** abtippen. Autokorrektur der Handytastatur ausschalten.
+   Bei Einzelwörtern: ein Wort je Zeile. Dann bewertet die App keinen Satzanfang und keine Satzzeichen.
 3. „Richtige Schreibung vorschlagen“ – den Vorschlag **immer prüfen**, fehlende Satzzeichen selbst ergänzen.
 4. „Fehler analysieren“. Falsch eingeordnete Fehler unter „Alle Fehler prüfen“ abwählen.
 5. Speichern. Unter „Kinder“ entsteht aus den letzten 5 Analysen der Lernplan; erledigte Karten abhaken.

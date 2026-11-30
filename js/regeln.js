@@ -106,3 +106,15 @@ export function vergleiche(r, g, mitOps = true) {
   ergebnis.ops.reverse();
   return ergebnis;
 }
+
+export const BEGLEITER = /^(der|die|das|ein|eine)$/i;
+
+/**
+ * Einzelwort oder Wörterliste (je Zeile ein Wort, auch mit Artikel: „der Hund“)?
+ * Dann ist es kein Satz: Es gibt keinen Satzanfang und keine Satzzeichen zu bewerten.
+ */
+export function istEinzelwort(text) {
+  if (/[!?:"„“”«»]/.test(text)) return false; // „Halt!“ ist ein Satz
+  const zeilen = text.normalize("NFC").split("\n").map((z) => z.match(/\p{L}+(?:['’-]\p{L}+)*/gu)).filter(Boolean);
+  return zeilen.length > 0 && zeilen.every((w) => w.length === 1 || (w.length === 2 && BEGLEITER.test(w[0])));
+}

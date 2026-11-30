@@ -1,5 +1,5 @@
 // Offline-Betrieb: alle Dateien beim ersten Besuch speichern. Bei Änderungen VERSION erhöhen.
-const VERSION = "fehlerteufel-v1";
+const VERSION = "fehlerteufel-v2";
 const DATEIEN = [
   "./", "index.html", "css/app.css", "manifest.webmanifest", "data/lexikon.js",
   "js/app.js", "js/analyse.js", "js/karten.js", "js/klassifizieren.js", "js/lexikon-index.js",

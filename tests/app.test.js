@@ -155,3 +155,35 @@ test("Offline-Liste enthält alle Programmdateien", () => {
   }
   for (const datei of ["klassifizieren.js", "regeln.js"]) assert.ok(sw.includes(`js/${datei}`));
 });
+
+const karten = (kind, richtig, modus = "text") =>
+  gewichte([analysiere(kind, richtig, { modus, lex })]).schwerpunkte.flatMap((s) => s.karten);
+
+test("Einzelwort: Nomen erkennen statt Satzanfang", () => {
+  for (const modus of ["text", "diktat", "abschreiben", "woerter"]) {
+    for (const [kind, richtig] of [["hunt", "Hund"], ["hunt.", "Hund."], ["hunt", "Hund."], ["hunt\nbaum", "Hund\nBaum"], ["hunt baum maus", "Hund Baum Maus"], ["hunt, baum", "Hund, Baum"]]) {
+      const k = karten(kind, richtig, modus);
+      assert.ok(k.includes("16/2"), `${modus} ${kind}: ${k}`);
+      assert.ok(!k.some((x) => x.startsWith("19/")), `${modus} ${kind}: ${k}`);
+    }
+  }
+  assert.ok(karten("hunt", "Hund").includes("32/1"));
+  const mitArtikel = karten("der hunt", "der Hund");
+  assert.ok(mitArtikel.includes("16/1") && !mitArtikel.some((x) => x.startsWith("19/")), String(mitArtikel));
+  assert.ok(!karten("der hunt", "Der Hund").some((x) => x.startsWith("19/")));
+});
+
+test("Echte Satzanfänge werden weiter gemeldet", () => {
+  for (const [kind, richtig] of [["der hund rennt", "Der Hund rennt"], ["komm her!", "Komm her!"], ["halt!", "Halt!"], ["er ist da. dann ging er.", "Er ist da. Dann ging er."], ["ich mag Hunde", "Ich mag Hunde"]]) {
+    assert.ok(karten(kind, richtig).some((x) => x.startsWith("19/")), kind);
+  }
+});
+
+test("Vorschlag für Einzelwörter: nur Nomen groß", () => {
+  for (const modus of ["text", "woerter"]) {
+    for (const [kind, soll] of [["hunt", "Hund"], ["schnel", "schnell"], ["komen", "kommen"], ["schule", "Schule"], ["sonne", "Sonne"], ["essen", "essen"], ["leben", "leben"], ["zeit", "Zeit"], ["ende", "Ende"], ["regen", "Regen"], ["gut", "gut"], ["der hunt", "der Hund"]]) {
+      assert.equal(vorschlag.text(kind, modus).korrigiert, soll, `${modus} ${kind}`);
+    }
+  }
+  assert.equal(vorschlag.text("der hunt rennt").korrigiert, "Der Hund rennt");
+});
