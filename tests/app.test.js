@@ -1,0 +1,157 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import text from "../data/lexikon.js";
+import { Lexikon } from "../js/lexikon-index.js";
+import { Vorschlag } from "../js/vorschlag.js";
+import { klassifiziere, vokalLaenge, istAuslaut } from "../js/klassifizieren.js";
+import { analysiere } from "../js/analyse.js";
+import { gewichte, naechsteKarte } from "../js/plan.js";
+import { KARTEN, BEREICHE } from "../js/karten.js";
+import { SCHWERPUNKTE } from "../js/schwerpunkte.js";
+import { bereinige } from "../js/speicher.js";
+
+const lex = new Lexikon(text);
+const vorschlag = new Vorschlag(lex);
+const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+
+test("Katalog: Anzahl Karten je Bereich wie auf den Übersichten", () => {
+  const soll = [10, 3, 4, 14, 9, 6, 10, 5, 7, 6, 5, 10, 8, 9, 11, // Box I
+    17, 7, 7, 15, 16, 6, 14, 4, 8, 9, 4, 11, // Box II (27: nur Aufgabenkarten)
+    14, 5, 3, 3, 10, 12, 2, 15, 11, 4, 9, 6, 7, 6, 2, 8, 2, 2, 7, 0, 0]; // Box III
+  assert.equal(Object.keys(BEREICHE).length, 48);
+  soll.forEach((n, i) => {
+    const nummern = Object.values(KARTEN).filter((k) => k.bereich === i + 1).map((k) => Number(k.nr.split("/")[1]));
+    assert.equal(nummern.length, n, `Bereich ${i + 1}`);
+    const erwartet = i + 1 === 27 ? [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21] : Array.from({ length: n }, (_, k) => k + 1);
+    assert.deepEqual(nummern, erwartet, `Nummernfolge Bereich ${i + 1}`);
+  });
+  assert.equal(KARTEN["12/4"].box, 1);
+  assert.equal(KARTEN["19/1"].box, 2);
+  assert.equal(KARTEN["35/2"].box, 3);
+});
+
+test("Jede im Programm genannte Karte steht im Katalog", () => {
+  for (const datei of ["klassifizieren.js", "analyse.js", "plan.js"]) {
+    for (const [, nr] of lies(`../js/${datei}`).matchAll(/"(\d{1,2}\/\d{1,2})"/g)) {
+      assert.ok(KARTEN[nr], `${datei}: Karte ${nr}`);
+    }
+  }
+});
+
+// [Kind, richtig, Schwerpunkt, erwartete Karte]
+const FAELLE = [
+  ["Bal", "Ball", "doppel", "35/2"], ["Waser", "Wasser", "doppel", "35/11"], ["komen", "kommen", "doppel", "35/6"],
+  ["Hunt", "Hund", "verlaengern", "32/1"], ["Berk", "Berg", "verlaengern", "32/4"], ["gipt", "gibt", "verlaengern", "33/6"],
+  ["sakt", "sagt", "verlaengern", "33/5"], ["lustich", "lustig", "verlaengern", "32/8"],
+  ["Heuser", "Häuser", "ableiten", "29/1"], ["leuft", "läuft", "ableiten", "30/3"], ["schleft", "schläft", "ableiten", "29/5"],
+  ["Kese", "Käse", "merkbuchstaben", "11/1"], ["Kwelle", "Quelle", "merkbuchstaben", "11/4"],
+  ["gmalt", "gemalt", "vorsilben", "15/1"], ["ferlieren", "verlieren", "vorsilben", "15/4"],
+  ["spiln", "spielen", "ie", "40/5"], ["Libe", "Liebe", "ie", "40/1"], ["Tieger", "Tiger", "ie", "40/7"],
+  ["Schpinne", "Spinne", "sp_st", "10/1"], ["Schtein", "Stein", "sp_st", "10/3"],
+  ["faren", "fahren", "dehnung_h", "41/6"], ["Zan", "Zahn", "dehnung_h", "41/1"], ["get", "geht", "dehnung_h", "33/10"],
+  ["Rolla", "Roller", "endsilben", "14/7"], ["Vogl", "Vogel", "endsilben", "14/3"],
+  ["Gaten", "Garten", "konsonanten", "5/8"], ["Pall", "Ball", "konsonanten", "4/1"],
+  ["Bume", "Blume", "cluster", "6/1"], ["Ferd", "Pferd", "fvw", "9/3"], ["Fogel", "Vogel", "fvw", "9/5"],
+  ["Katse", "Katze", "ck_tz", "39/1"], ["Zuker", "Zucker", "ck_tz", "38/3"], ["Fuks", "Fuchs", "ck_tz", "38/8"], ["Hekse", "Hexe", "ck_tz", "38/9"],
+  ["Bot", "Boot", "doppelvokal", "42/1"], ["Fus", "Fuß", "sz", "32/10"],
+  ["dunt", "bunt", "verwechslung", "12/1"], ["Nonat", "Monat", "verwechslung", "12/5"],
+  ["Kuche", "Küche", "umlaut", "13/5"], ["Lmape", "Lampe", "lautebene", "27/1"],
+  ["Klaun", "Clown", "fremdwoerter", "43/6"], ["Kompjuter", "Computer", "fremdwoerter", "43/2"],
+  ["das", "dass", "sonderfaelle", "46/5"], ["Telifon", "Telefon", "vokale", "1/3"],
+];
+test("Fehlerarten werden dem richtigen Schwerpunkt und der Karte zugeordnet", () => {
+  for (const [g, r, fokus, karte] of FAELLE) {
+    const treffer = klassifiziere(r, g, lex).find((f) => f.fokus === fokus);
+    assert.ok(treffer, `${g} → ${r}: ${fokus} fehlt (${JSON.stringify(klassifiziere(r, g, lex))})`);
+    assert.ok(treffer.karten.includes(karte), `${g} → ${r}: Karte ${karte} fehlt in ${treffer.karten}`);
+  }
+});
+
+test("Selbstlautlänge und Auslaut", () => {
+  assert.equal(vokalLaenge("rose", 1, lex), "lang");
+  assert.equal(vokalLaenge("sonne", 1, lex), "kurz");
+  assert.equal(vokalLaenge("wald", 1, lex), "kurz");
+  assert.equal(vokalLaenge("brot", 2, lex), "lang");
+  assert.ok(istAuslaut("hund", 3));
+  assert.ok(!istAuslaut("hunde", 3));
+  assert.ok(!istAuslaut("brot", 0));
+});
+
+test("Schreibvorschlag für typische Kinderschreibungen", () => {
+  const paare = "Fata:Vater Bal:Ball Hunt:Hund Heuser:Häuser gmalt:gemalt ferlieren:verlieren Schpinne:Spinne faren:fahren Schmeterling:Schmetterling Farrad:Fahrrad Frünstük:Frühstück lustich:lustig Kwelle:Quelle Fogel:Vogel";
+  for (const paar of paare.split(" ")) {
+    const [g, r] = paar.split(":");
+    assert.equal(vorschlag.wort(g).wort, r, g);
+  }
+});
+
+test("Richtige Texte: keine Änderung, kein Fehlalarm", () => {
+  for (const t of [
+    "Der kleine Hund läuft schnell durch den Garten. Er bellt laut und freut sich.",
+    "Meine Schwester hat ein neues Fahrrad bekommen. Wir fahren am Sonntag zusammen in die Stadt.",
+    "Die Lehrerin fragt: „Wer hat die Hausaufgaben vergessen?“ Alle sind ganz still.",
+    "Peter ruft: „Komm her!“ Dann rennen beide nach Hause.",
+  ]) {
+    assert.equal(vorschlag.text(t).korrigiert, t);
+    assert.deepEqual(analysiere(t, t, { lex }).fehler, []);
+  }
+});
+
+test("Satzanfang, Nomen, Satzzeichen, Zusammenschreibung", () => {
+  const e = analysiere("der hund spielt mit dem Fuß ball", "Der Hund spielt mit dem Fußball.", { lex });
+  const arten = e.fehler.map((f) => f.fokus).sort();
+  assert.deepEqual(arten, ["getrennt", "nomen", "satzzeichen", "satzzeichen"]);
+  const plan = gewichte([e]);
+  assert.deepEqual(plan.schwerpunkte.find((s) => s.fokus === "satzzeichen").karten.slice(0, 1), ["19/3"]);
+  assert.ok(plan.schwerpunkte.find((s) => s.fokus === "getrennt").karten.includes("16/9"));
+});
+
+test("Einzelwörter: weder Satzzeichen noch Satzanfang", () => {
+  const e = analysiere("hund. bal", "Hund Ball", { modus: "woerter", lex });
+  assert.ok(!e.fehler.some((f) => f.fokus === "satzzeichen"));
+  assert.ok(e.fehler.some((f) => f.fokus === "nomen"));
+});
+
+test("Wörtliche Rede wählt Karten nach Stellung des Begleitsatzes", () => {
+  const vorne = gewichte([analysiere("Er ruft komm.", "Er ruft: „Komm.“", { lex })]);
+  assert.match(vorne.schwerpunkte.find((s) => s.fokus === "woertliche_rede").karten[0], /^2[01]\//);
+  const hinten = gewichte([analysiere("Komm, ruft er.", "„Komm“, ruft er.", { lex })]);
+  assert.deepEqual(hinten.schwerpunkte.find((s) => s.fokus === "woertliche_rede").karten, ["20/11", "20/12"]);
+});
+
+test("Gewichtung: Klassenstufe, Ausblenden, nächste Karte", () => {
+  const e = analysiere("Bal Sone Hunt", "Ball Sonne Hund", { modus: "woerter", lex });
+  const plan = gewichte([e], { klasse: 2, faktoren: {} });
+  assert.equal(plan.schwerpunkte[0].fokus, "doppel");
+  assert.equal(gewichte([e], { klasse: 2, faktoren: { doppel: 0 } }).schwerpunkte.some((s) => s.fokus === "doppel"), false);
+  const [erste, zweite] = plan.schwerpunkte[0].karten;
+  assert.equal(naechsteKarte(plan.schwerpunkte[0], []), erste);
+  assert.equal(naechsteKarte(plan.schwerpunkte[0], [erste]), zweite);
+  for (const s of plan.schwerpunkte) assert.ok(SCHWERPUNKTE[s.fokus]);
+});
+
+test("Leere und seltsame Eingaben stürzen nicht ab", () => {
+  for (const [g, r] of [["", ""], ["...", "Hallo."], ["Hallo", ""], ["😀 123 <b>", "x"], ["a".repeat(80), "Haus"]]) {
+    for (const modus of ["text", "diktat", "abschreiben", "woerter"]) gewichte([analysiere(g, r, { modus, lex })]);
+    vorschlag.text(g);
+  }
+});
+
+test("Sicherungsdatei wird geprüft", () => {
+  assert.throws(() => bereinige({}));
+  const s = bereinige({ kinder: [{ kuerzel: "A", klasse: 9, verlauf: [{ ergebnis: {} }, null] }, null], eigeneWoerter: ["Zorbi", "<x>", 5] });
+  assert.equal(s.kinder.length, 1);
+  assert.equal(s.kinder[0].klasse, 2);
+  assert.deepEqual(s.kinder[0].verlauf, []);
+  assert.deepEqual(s.eigeneWoerter, ["Zorbi"]);
+});
+
+test("Offline-Liste enthält alle Programmdateien", () => {
+  const sw = lies("../sw.js");
+  for (const [, pfad] of lies("../js/app.js").matchAll(/from "\.\.?\/([^"]+)"/g)) {
+    const voll = pfad.startsWith("data/") ? pfad : `js/${pfad}`;
+    assert.ok(sw.includes(`"${voll}"`), voll);
+  }
+  for (const datei of ["klassifizieren.js", "regeln.js"]) assert.ok(sw.includes(`js/${datei}`));
+});

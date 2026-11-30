@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fehlerteufel</title>
+  <meta name="theme-color" content="#1f5c57">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="kopf">
+    <h1>Fehlerteufel</h1>
+    <p>Fehlermuster erkennen, passende Karteikarte finden</p>
+  </header>
+
+  <main>
+    <section class="ansicht" id="ansicht-pruefen">
+      <section class="block">
+        <h2><span class="schritt">1</span> So hat das Kind geschrieben</h2>
+        <div class="zeile" id="kindzeile"></div>
+        <div id="neues-kind"></div>
+        <div class="segmente" id="modi" role="radiogroup" aria-label="Art des Textes"></div>
+        <textarea id="kindtext" rows="6" aria-label="Text des Kindes" placeholder="Genau so abtippen, wie das Kind geschrieben hat – mit allen Fehlern."
+          spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"></textarea>
+        <p class="warnung">Wichtig: Schalte die Autokorrektur deiner Handytastatur aus, sonst verschwinden die Fehler beim Tippen.</p>
+        <div class="zeile">
+          <button type="button" id="vorschlagen">Richtige Schreibung vorschlagen</button>
+          <button type="button" id="leeren" class="leise">Neu anfangen</button>
+        </div>
+      </section>
+
+      <section class="block">
+        <h2><span class="schritt">2</span> So ist es richtig – bitte prüfen</h2>
+        <textarea id="richtigtext" rows="6" aria-label="Richtige Fassung" placeholder="Hier erscheint der Vorschlag. Beim Diktat kannst du auch die Vorlage einfügen."
+          spellcheck="true" lang="de"></textarea>
+        <p class="hinweis">Fehlende Satzzeichen und Anführungszeichen ergänzt du selbst, damit die App sie werten kann.</p>
+        <div id="pruefliste"></div>
+        <fieldset>
+          <legend>Auf dem Blatt beobachtet (lässt sich nicht abtippen)</legend>
+          <label><input type="checkbox" name="beob" value="spiegel_bd"> b/d spiegelverkehrt</label>
+          <label><input type="checkbox" name="beob" value="spiegel_s"> S/s spiegelverkehrt</label>
+          <label><input type="checkbox" name="beob" value="punkte"> i- oder Umlautpunkte vergessen</label>
+        </fieldset>
+        <button type="button" id="analysieren">Fehler analysieren</button>
+      </section>
+
+      <div id="ergebnis"></div>
+    </section>
+
+    <section class="ansicht" id="ansicht-kinder" hidden></section>
+
+    <section class="ansicht" id="ansicht-karten" hidden>
+      <input type="search" id="kartensuche" placeholder="Suche: z. B. ie, Verlängern oder 35/2" aria-label="Karten durchsuchen">
+      <div id="kartenliste"></div>
+    </section>
+
+    <section class="ansicht" id="ansicht-mehr" hidden></section>
+  </main>
+
+  <div id="tippkarte"></div>
+  <div id="meldung" role="status" aria-live="polite"></div>
+
+  <nav aria-label="Bereiche">
+    <button type="button" data-ansicht="pruefen" aria-current="true">Prüfen</button>
+    <button type="button" data-ansicht="kinder" aria-current="false">Kinder</button>
+    <button type="button" data-ansicht="karten" aria-current="false">Karten</button>
+    <button type="button" data-ansicht="mehr" aria-current="false">Mehr</button>
+  </nav>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
