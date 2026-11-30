@@ -8,7 +8,7 @@ import { klassifiziere, vokalLaenge, istAuslaut } from "../js/klassifizieren.js"
 import { analysiere } from "../js/analyse.js";
 import { gewichte, naechsteKarte } from "../js/plan.js";
 import { KARTEN, BEREICHE } from "../js/karten.js";
-import { SCHWERPUNKTE } from "../js/schwerpunkte.js";
+import { SCHWERPUNKTE, KARTENTIPPS, tippFuer } from "../js/schwerpunkte.js";
 import { bereinige } from "../js/speicher.js";
 
 const lex = new Lexikon(text);
@@ -225,4 +225,26 @@ test("„ie“-Wörter und kurzes i bekommen keine Merkwort-Karte", () => {
     const k = karten(kind, richtig, "woerter");
     assert.ok(!k.includes("11/5"), `${kind} → ${richtig}: ${k}`);
   }
+});
+
+test("Kartentipps verweisen auf vorhandene Karten und Schwerpunkte", () => {
+  for (const schluessel of Object.keys(KARTENTIPPS)) {
+    const [fokus, karte] = schluessel.split(" ");
+    assert.ok(SCHWERPUNKTE[fokus], schluessel);
+    assert.ok(KARTEN[karte], schluessel);
+  }
+});
+
+test("Der Tipp passt zur empfohlenen Karte", () => {
+  for (const [kind, richtig, karte, wort] of [
+    ["Flache", "Flasche", "4/13", "sch"], ["Hekse", "Hexe", "38/9", "„x“"], ["Fuks", "Fuchs", "38/8", "„chs“"], ["Gaten", "Garten", "5/8", "Das r"],
+    ["Kwelle", "Quelle", "11/4", "„Qu“"], ["Kese", "Käse", "11/1", "Das ä"], ["Vogl", "Vogel", "14/3", "„el“"], ["Ferd", "Pferd", "9/3", "„Pf“"],
+    ["lisa", "Lisa", "16/3", "Namen"], ["man", "Mann", "35/7", "kurz"], ["Pall", "Ball", "4/1", "weiches b"], ["Tger", "Tiger", "11/5", "ohne e"],
+  ]) {
+    const s = gewichte([analysiere(kind, richtig, { modus: "woerter", lex })]).schwerpunkte.find((x) => x.karten.includes(karte));
+    assert.ok(s, `${kind}: Karte ${karte} fehlt`);
+    const tipp = tippFuer(s.fokus, karte);
+    assert.ok(tipp.includes(wort), `${kind} → ${karte}: ${tipp}`);
+  }
+  assert.ok(!tippFuer("konsonanten", "4/13").includes("weich (b, d, g)"));
 });

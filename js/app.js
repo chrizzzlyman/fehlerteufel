@@ -5,7 +5,7 @@ import { Vorschlag } from "./vorschlag.js";
 import { analysiere } from "./analyse.js";
 import { gewichte, naechsteKarte } from "./plan.js";
 import { KARTEN, BEREICHE, BOXEN, boxVonBereich, kartenName } from "./karten.js";
-import { SCHWERPUNKTE, STUFEN } from "./schwerpunkte.js";
+import { tippFuer, SCHWERPUNKTE, STUFEN } from "./schwerpunkte.js";
 import * as speicher from "./speicher.js";
 
 const VERLAUF_FUER_PLAN = 5;
@@ -246,6 +246,9 @@ function kartenBlock(s, erledigt, beiErledigt) {
   ];
 }
 
+// Der Tipp gehört immer zur Karte, die gerade empfohlen wird
+const kindertipp = (s, erledigt) => tippFuer(s.fokus, naechsteKarte(s, erledigt) || s.karten[0]);
+
 function schwerpunktBlock(s, hoechste, erledigt = [], beiErledigt = null) {
   return h("article", { class: s.jetzt ? "schwerpunkt jetzt" : "schwerpunkt" },
     h("header", {},
@@ -255,7 +258,7 @@ function schwerpunktBlock(s, hoechste, erledigt = [], beiErledigt = null) {
       h("i", { style: `width:${Math.max(4, Math.round((s.punkte / hoechste) * 100))}%` })),
     h("p", { class: "beispiele" }, s.beispiele.slice(0, 6).join(" · ")),
     kartenBlock(s, erledigt, beiErledigt),
-    h("p", { class: "tipp" }, h("b", {}, "Tipp für das Kind: "), s.tipp));
+    h("p", { class: "tipp" }, h("b", {}, "Tipp für das Kind: "), kindertipp(s, erledigt)));
 }
 
 function schwerpunktListen(plan, erledigt, beiErledigt) {
@@ -358,7 +361,7 @@ function zeigeTippkarte(name, plan, erledigt) {
   const zeilen = punkte.map((s) => ({ s, karte: naechsteKarte(s, erledigt) }));
   const alsText = [
     `Dein Rechtschreib-Tipp${name ? " für " + name : ""}`,
-    ...zeilen.map(({ s, karte }, i) => `\n${i + 1}. ${s.name}\n${s.tipp}${karte ? `\nDeine Karte: ${kartenName(karte)}` : ""}`),
+    ...zeilen.map(({ s, karte }, i) => `\n${i + 1}. ${s.name}\n${kindertipp(s, erledigt)}${karte ? `\nDeine Karte: ${kartenName(karte)}` : ""}`),
   ].join("\n");
   const zu = () => { document.body.classList.remove("tippkarte-offen"); leeren($("tippkarte")); };
   leeren($("tippkarte"), h("div", { class: "blatt", role: "dialog", "aria-label": "Tippkarte" },
@@ -366,7 +369,7 @@ function zeigeTippkarte(name, plan, erledigt) {
     h("p", {}, datum(new Date().toISOString())),
     zeilen.length ? zeilen.map(({ s, karte }, i) => h("section", {},
       h("h3", {}, `${i + 1}. ${s.name}`),
-      h("p", {}, s.tipp),
+      h("p", {}, kindertipp(s, erledigt)),
       karte && h("p", { class: "deinekarte" }, `Deine Karte: ${kartenName(karte)}`))) : h("p", {}, "Super – keine Übungsschwerpunkte!"),
     h("div", { class: "zeile nichtdrucken" },
       !VORSCHAU && h("button", { type: "button", onclick: () => window.print() }, "Drucken"),
