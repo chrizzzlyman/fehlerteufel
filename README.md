@@ -15,12 +15,18 @@ passende Karten aus den Rechtschreibboxen I–III (Beate Leßmann). Die Karten s
 
 ## So arbeitest du damit
 
-1. Kind wählen (nur Kürzel) und Art des Textes wählen.
-2. Den Text **genau mit den Fehlern** abtippen. Autokorrektur der Handytastatur ausschalten.
-   Bei Einzelwörtern: ein Wort je Zeile. Dann bewertet die App keinen Satzanfang und keine Satzzeichen.
-3. „Richtige Schreibung vorschlagen“ – den Vorschlag **immer prüfen**, fehlende Satzzeichen selbst ergänzen.
-4. „Fehler analysieren“. Falsch eingeordnete Fehler unter „Alle Fehler prüfen“ abwählen.
-5. Speichern. Unter „Kinder“ entsteht aus den letzten 5 Analysen der Lernplan; erledigte Karten abhaken.
+Oben wählst du das Kind (nur Kürzel). „Prüfen“ führt in drei Schritten:
+
+1. **Abtippen:** Art des Textes wählen und den Text **genau mit den Fehlern** abtippen. Autokorrektur der
+   Handytastatur ausschalten. Bei Einzelwörtern: ein Wort je Zeile; dann bewertet die App keinen Satzanfang und
+   keine Satzzeichen. Dann „Richtige Schreibung vorschlagen“. Mit Diktat- oder Abschreibvorlage kannst du diese
+   stattdessen selbst einfügen.
+2. **Kontrollieren:** den Vorschlag **immer prüfen**, fehlende Satzzeichen selbst ergänzen, dann „Fehler analysieren“.
+3. **Üben:** oben stehen die empfohlenen Karteikarten mit dem Tipp für das Kind, darunter die Fehler im Text.
+   Falsch eingeordnete Fehler unter „Alle Fehler prüfen“ abwählen. Dann speichern.
+
+Unter „Kinder“ entsteht aus den letzten 5 Analysen der Lernplan; erledigte Karten abhaken.
+Unter „Karten“ kannst du alle Karten durchsuchen und nach Box filtern.
 
 ## Gewichtung
 
@@ -57,7 +63,8 @@ Wortliste neu bauen (`pip install wordfreq`, `npm pack dictionary-de`):
 
 Nach Änderungen an Dateien in `sw.js` die `VERSION` erhöhen.
 
-## Quellen der Wortliste
+## Quellen von Wortliste und Schriften
 
 - igerman98 / Hunspell de_DE (über das npm-Paket `dictionary-de`), GPL-2.0 oder GPL-3.0
 - Worthäufigkeiten: `wordfreq`, Daten unter CC BY-SA 4.0
+- Schriften „Andika“ (SIL International) und „Bricolage Grotesque“, SIL Open Font License 1.1 (siehe `fonts/`)

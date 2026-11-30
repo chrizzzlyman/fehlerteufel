@@ -2,57 +2,86 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Fehlerteufel</title>
-  <meta name="theme-color" content="#1f5c57">
+  <meta name="theme-color" content="#f3f5fc" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#11142a" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
   <header class="kopf">
+    <svg class="teufel" viewBox="150 110 724 810" aria-hidden="true">
+      <path class="horn" d="M300 420Q150 300 230 120Q300 270 450 300ZM724 420Q874 300 794 120Q724 270 574 300Z"/>
+      <circle class="gesicht" cx="512" cy="580" r="330"/>
+      <circle fill="#fff" cx="400" cy="520" r="82"/><circle fill="#fff" cx="624" cy="520" r="82"/>
+      <circle fill="#1a2050" cx="416" cy="534" r="40"/><circle fill="#1a2050" cx="640" cy="534" r="40"/>
+      <path fill="#1a2050" d="M350 680Q512 900 674 680Q512 745 350 680Z"/>
+      <path fill="#fff" d="M430 712L486 718L456 765Z"/>
+    </svg>
     <h1>Fehlerteufel</h1>
-    <p>Fehlermuster erkennen, passende Karteikarte finden</p>
+    <p id="vorschauhinweis" hidden>Vorschau: noch keine echten Kinderdaten eingeben</p>
   </header>
 
   <main>
     <section class="ansicht" id="ansicht-pruefen">
-      <section class="block">
-        <h2><span class="schritt">1</span> So hat das Kind geschrieben</h2>
+      <div class="fuerwen">
         <div class="zeile" id="kindzeile"></div>
         <div id="neues-kind"></div>
+      </div>
+
+      <ol class="stufen" aria-label="Schritte">
+        <li><button type="button" data-schritt="1" aria-current="step"><b>1</b> <span>Abtippen</span></button></li>
+        <li><button type="button" data-schritt="2" disabled><b>2</b> <span>Kontrollieren</span></button></li>
+        <li><button type="button" data-schritt="3" disabled><b>3</b> <span>Üben</span></button></li>
+      </ol>
+
+      <section id="schritt-1">
+        <h2>So hat das Kind geschrieben</h2>
         <div class="segmente" id="modi" role="radiogroup" aria-label="Art des Textes"></div>
-        <textarea id="kindtext" rows="6" aria-label="Text des Kindes" placeholder="Genau so abtippen, wie das Kind geschrieben hat – mit allen Fehlern."
+        <p class="hinweis" id="modus-hilfe"></p>
+        <textarea id="kindtext" class="heft" rows="6" aria-label="Text des Kindes" placeholder="Genau so abtippen …"
           spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"></textarea>
-        <p class="warnung">Wichtig: Schalte die Autokorrektur deiner Handytastatur aus, sonst verschwinden die Fehler beim Tippen.</p>
-        <div class="zeile">
-          <button type="button" id="vorschlagen">Richtige Schreibung vorschlagen</button>
-          <button type="button" id="leeren" class="leise">Neu anfangen</button>
+        <p class="warnung">Schalte die Autokorrektur deiner Handytastatur aus, sonst verschwinden die Fehler beim Tippen.</p>
+        <button type="button" id="vorschlagen" class="haupt">Richtige Schreibung vorschlagen</button>
+        <div class="nebenher">
+          <button type="button" id="selbst" class="verweis">Selbst korrigieren</button>
+          <button type="button" id="leeren" class="verweis">Neu anfangen</button>
         </div>
       </section>
 
-      <section class="block">
-        <h2><span class="schritt">2</span> So ist es richtig – bitte prüfen</h2>
-        <textarea id="richtigtext" rows="6" aria-label="Richtige Fassung" placeholder="Hier erscheint der Vorschlag. Beim Diktat kannst du auch die Vorlage einfügen."
+      <section id="schritt-2" hidden>
+        <figure class="vorlage">
+          <figcaption>Vom Kind geschrieben</figcaption>
+          <blockquote id="original"></blockquote>
+        </figure>
+        <div id="veraltet"></div>
+        <h2>So ist es richtig</h2>
+        <p class="hinweis">Prüfe den Vorschlag. Fehlende Satzzeichen und Anführungszeichen ergänzt du selbst.</p>
+        <textarea id="richtigtext" class="heft" rows="6" aria-label="Richtige Fassung" placeholder="Richtige Fassung eintippen oder einfügen …"
           spellcheck="true" lang="de"></textarea>
-        <p class="hinweis">Fehlende Satzzeichen und Anführungszeichen ergänzt du selbst, damit die App sie werten kann.</p>
         <div id="pruefliste"></div>
-        <fieldset>
-          <legend>Auf dem Blatt beobachtet (lässt sich nicht abtippen)</legend>
-          <label><input type="checkbox" name="beob" value="spiegel_bd"> b/d spiegelverkehrt</label>
-          <label><input type="checkbox" name="beob" value="spiegel_s"> S/s spiegelverkehrt</label>
-          <label><input type="checkbox" name="beob" value="punkte"> i- oder Umlautpunkte vergessen</label>
+        <fieldset class="beobachtet">
+          <legend>Auf dem Blatt gesehen? <small>Das lässt sich nicht abtippen.</small></legend>
+          <label><input type="checkbox" name="beob" value="spiegel_bd"><span>b/d spiegelverkehrt</span></label>
+          <label><input type="checkbox" name="beob" value="spiegel_s"><span>S/s spiegelverkehrt</span></label>
+          <label><input type="checkbox" name="beob" value="punkte"><span>i- oder Umlautpunkte vergessen</span></label>
         </fieldset>
-        <button type="button" id="analysieren">Fehler analysieren</button>
+        <div class="aktionsleiste">
+          <button type="button" id="analysieren" class="haupt">Fehler analysieren</button>
+        </div>
       </section>
 
-      <div id="ergebnis"></div>
+      <div id="ergebnis" hidden></div>
     </section>
 
     <section class="ansicht" id="ansicht-kinder" hidden></section>
 
     <section class="ansicht" id="ansicht-karten" hidden>
-      <input type="search" id="kartensuche" placeholder="Suche: z. B. ie, Verlängern oder 35/2" aria-label="Karten durchsuchen">
+      <h2>Karteikarten</h2>
+      <input type="search" id="kartensuche" placeholder="Suchen: ie, Verlängern, 35/2" aria-label="Karten durchsuchen">
+      <div class="filter" id="boxfilter" role="group" aria-label="Box auswählen"></div>
       <div id="kartenliste"></div>
     </section>
 
@@ -63,10 +92,14 @@
   <div id="meldung" role="status" aria-live="polite"></div>
 
   <nav aria-label="Bereiche">
-    <button type="button" data-ansicht="pruefen" aria-current="true">Prüfen</button>
-    <button type="button" data-ansicht="kinder" aria-current="false">Kinder</button>
-    <button type="button" data-ansicht="karten" aria-current="false">Karten</button>
-    <button type="button" data-ansicht="mehr" aria-current="false">Mehr</button>
+    <button type="button" data-ansicht="pruefen" aria-current="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5a2.1 2.1 0 013 3L8 19l-4 1zM14 7l3 3"/></svg>Prüfen</button>
+    <button type="button" data-ansicht="kinder" aria-current="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6M16 4.8a3.2 3.2 0 010 6.4M18 14.4c2 .8 3.2 2.7 3.5 5.6"/></svg>Kinder</button>
+    <button type="button" data-ansicht="karten" aria-current="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18v11H3zM3 9V6h7l2 3M7 13h10M7 16.5h6"/></svg>Karten</button>
+    <button type="button" data-ansicht="mehr" aria-current="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>Mehr</button>
   </nav>
 
   <script type="module" src="js/app.js"></script>

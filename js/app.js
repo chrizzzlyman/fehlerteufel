@@ -12,6 +12,13 @@ const VERLAUF_FUER_PLAN = 5;
 // Die eingebettete Vorschau darf weder drucken noch Dateien herunterladen
 const VORSCHAU = globalThis.FEHLERTEUFEL_VORSCHAU === true;
 const MODI = [["text", "Freier Text"], ["diktat", "Diktat"], ["abschreiben", "Abschrift"], ["woerter", "Einzelwörter"]];
+// je Textart: Erklärung, Platzhalter im Schreibfeld und Weg ohne Vorschlag
+const MODUS_HILFE = {
+  text: ["Frei geschrieben, zum Beispiel eine Geschichte.", "Genau so abtippen …", "Selbst korrigieren"],
+  diktat: ["Die Vorlage kannst du unter dem Textfeld einfügen.", "Genau so abtippen …", "Diktatvorlage einfügen"],
+  abschreiben: ["Die Vorlage kannst du unter dem Textfeld einfügen.", "Genau so abtippen …", "Abschreibvorlage einfügen"],
+  woerter: ["Ein Wort je Zeile, auch mit Artikel wie „der Hund“.", "Ein Wort je Zeile …", "Selbst korrigieren"],
+};
 
 let stand = speicher.laden();
 let lex, vorschlag;
@@ -70,8 +77,13 @@ function loeschKnopf(text, aktion) {
   return k;
 }
 
+const mehrzahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
+const avatar = (k) => h("span", { class: "avatar", "aria-hidden": "true" },
+  (k.kuerzel.replace(/[^\p{L}\p{N}]/gu, "") || k.kuerzel).slice(0, 2).toUpperCase());
+const teufel = () => document.querySelector(".kopf .teufel").cloneNode(true);
+
 // ---------- Zustand der Prüfansicht ----------
-const pruefung = { kindId: "", modus: "text", pruefen: [], ergebnis: null, ausgenommen: new Set(), gespeichert: null };
+const pruefung = { kindId: "", modus: "text", schritt: 1, basis: null, pruefen: [], ergebnis: null, ausgenommen: new Set(), gespeichert: null };
 
 function einstellungenFuer(k) {
   return { klasse: k?.klasse || Number($("klasse-ohne")?.value) || 2, faktoren: stand.faktoren };
@@ -101,7 +113,7 @@ function zeigeKindwahl() {
     id: "kindwahl", "aria-label": "Kind",
     onchange: (e) => { pruefung.kindId = e.target.value; zeigeKindwahl(); if (pruefung.ergebnis) zeigeErgebnis(); },
   },
-    h("option", { value: "" }, "ohne Kind (nicht speichern)"),
+    h("option", { value: "" }, "Ohne Kind"),
     stand.kinder.map((k) => h("option", { value: k.id, selected: k.id === pruefung.kindId }, `${k.kuerzel} · Klasse ${k.klasse}`)));
   const ohne = !pruefung.kindId && h("select", { id: "klasse-ohne", "aria-label": "Klassenstufe", onchange: () => pruefung.ergebnis && zeigeErgebnis() },
     [1, 2, 3, 4].map((n) => h("option", { value: n, selected: n === 2 }, `Klasse ${n}`)));
@@ -119,8 +131,77 @@ function zeigeModi() {
   leeren($("modi"), MODI.map(([wert, name]) => h("label", { class: "wahl" },
     h("input", {
       type: "radio", name: "modus", value: wert, checked: pruefung.modus === wert,
-      onchange: () => { pruefung.modus = wert; verwerfeErgebnis(); },
+      onchange: () => { pruefung.modus = wert; erklaereModus(); verwerfeErgebnis(); },
     }), h("span", {}, name))));
+  erklaereModus();
+}
+
+function erklaereModus() {
+  const [hilfe, platzhalter, selbst] = MODUS_HILFE[pruefung.modus];
+  $("selbst").textContent = selbst;
+  $("modus-hilfe").textContent = hilfe;
+  $("kindtext").placeholder = platzhalter;
+}
+
+// ---------- Die drei Schritte ----------
+const schluessel = () => `${pruefung.modus}\n${$("kindtext").value.trim()}`;
+
+function aktualisiereStufen() {
+  for (const b of document.querySelectorAll(".stufen button")) {
+    const n = Number(b.dataset.schritt);
+    b.disabled = (n === 2 && !$("kindtext").value.trim() && !$("richtigtext").value.trim()) || (n === 3 && !pruefung.ergebnis);
+    if (n === pruefung.schritt) b.setAttribute("aria-current", "step");
+    else b.removeAttribute("aria-current");
+  }
+}
+
+function zeigeSchritt(n) {
+  pruefung.schritt = n;
+  $("schritt-1").hidden = n !== 1;
+  $("schritt-2").hidden = n !== 2;
+  $("ergebnis").hidden = n !== 3;
+  if (n === 2) {
+    $("original").textContent = $("kindtext").value.trim() || "(noch nichts abgetippt)";
+    zeigeVeraltet();
+  }
+  aktualisiereStufen();
+  window.scrollTo(0, 0);
+}
+
+/** Warnt, wenn die richtige Fassung nicht mehr zum Kindertext passt */
+function zeigeVeraltet() {
+  const veraltet = pruefung.basis !== null && pruefung.basis !== schluessel() && $("richtigtext").value.trim();
+  leeren($("veraltet"), veraltet ? [
+    h("p", {}, "Kindertext oder Textart wurden geändert. Die richtige Fassung unten ist noch die alte."),
+    h("div", { class: "zeile" },
+      h("button", { type: "button", onclick: (e) => mitWartezeit(e.currentTarget, erzeugeVorschlag) }, "Neu vorschlagen"),
+      h("button", { type: "button", class: "leise", onclick: () => { pruefung.basis = schluessel(); zeigeVeraltet(); } }, "Fassung behalten")),
+  ] : null);
+}
+
+function selbstEingeben() {
+  if (!$("kindtext").value.trim()) return melde("Bitte zuerst den Kindertext eintippen.");
+  // ein alter Vorschlag zu einem anderen Text soll nicht stehen bleiben
+  if (pruefung.basis !== schluessel()) {
+    $("richtigtext").value = "";
+    pruefung.pruefen = [];
+    zeigePruefliste();
+    verwerfeErgebnis();
+    pruefung.basis = schluessel();
+  }
+  zeigeSchritt(2);
+  $("richtigtext").focus();
+}
+
+function neuAnfangen() {
+  $("kindtext").value = "";
+  $("richtigtext").value = "";
+  pruefung.pruefen = [];
+  pruefung.basis = null;
+  zeigePruefliste();
+  verwerfeErgebnis();
+  for (const c of document.querySelectorAll("input[name=beob]")) c.checked = false;
+  zeigeSchritt(1);
 }
 
 // ---------- Vorschlag ----------
@@ -147,8 +228,10 @@ function erzeugeVorschlag() {
   const { korrigiert, pruefen } = vorschlag.text(eingabe, pruefung.modus);
   $("richtigtext").value = korrigiert;
   pruefung.pruefen = pruefen;
+  pruefung.basis = schluessel();
   zeigePruefliste();
   verwerfeErgebnis();
+  zeigeSchritt(2);
 }
 
 const WORTMUSTER = /[A-Za-zÄÖÜäöüßé]+(?:['’-][A-Za-zÄÖÜäöüßé]+)*/g;
@@ -184,7 +267,8 @@ function zeigePruefliste() {
   const liste = pruefung.pruefen;
   if (!liste.length) return leeren($("pruefliste"));
   leeren($("pruefliste"),
-    h("p", { class: "hinweis" }, "Geänderte und zweifelhafte Wörter. Tippe auf die richtige Schreibung:"),
+    h("h3", {}, "Diese Wörter kontrollieren"),
+    h("p", { class: "hinweis" }, "Tippe jeweils auf die richtige Schreibung."),
     h("ul", { class: "pruefen" }, liste.map((p) => {
       const optionen = [...new Set([p.vorschlag, ...p.alternativen, p.geschrieben])];
       return h("li", { class: p.unsicher ? "unsicher" : "" },
@@ -210,6 +294,8 @@ function verwerfeErgebnis() {
   pruefung.gespeichert = null;
   pruefung.ausgenommen.clear();
   leeren($("ergebnis"));
+  if (pruefung.schritt === 3) zeigeSchritt($("richtigtext").value.trim() ? 2 : 1);
+  else aktualisiereStufen();
 }
 
 function analysieren() {
@@ -222,7 +308,7 @@ function analysieren() {
   pruefung.ergebnis = analysiere(geschrieben, richtig, { modus: pruefung.modus, lex, beobachtungen });
   pruefung.texte = { geschrieben, richtig };
   zeigeErgebnis();
-  $("ergebnis").scrollIntoView({ behavior: "smooth", block: "start" });
+  zeigeSchritt(3);
 }
 
 const gewertet = () => ({ ...pruefung.ergebnis, fehler: pruefung.ergebnis.fehler.filter((f) => !pruefung.ausgenommen.has(f.id)) });
@@ -230,24 +316,34 @@ const gewertet = () => ({ ...pruefung.ergebnis, fehler: pruefung.ergebnis.fehler
 function kartenBlock(s, erledigt, beiErledigt) {
   const naechste = naechsteKarte(s, erledigt);
   const weitere = s.karten.filter((k) => k !== naechste);
-  if (!s.karten.length) return h("p", { class: "hinweis" }, "Dafür gibt es keine Karte in den Boxen.");
+  const tipp = h("p", { class: "tipp" }, h("b", {}, "Tipp für das Kind: "), kindertipp(s, erledigt));
+  if (!s.karten.length) return [h("p", { class: "hinweis" }, "Dafür gibt es keine Karte in den Boxen."), tipp];
+  const box = KARTEN[naechste]?.box;
   return [
     naechste
       ? h("div", { class: "karte-jetzt" },
-        h("span", { class: `box box${KARTEN[naechste]?.box}` }, BOXEN[KARTEN[naechste]?.box]),
-        h("strong", {}, `Karte ${naechste}`),
-        h("span", {}, KARTEN[naechste]?.titel),
-        beiErledigt && h("button", { type: "button", onclick: () => beiErledigt(naechste) }, "Erledigt ✓"))
-      : h("p", { class: "hinweis" }, "Alle vorgeschlagenen Karten sind erledigt."),
+        h("span", { class: `box box${box}` }, BOXEN[box]),
+        h("div", { class: "karte-kopf" },
+          h("strong", {}, h("small", {}, "Karte "), naechste),
+          beiErledigt && h("button", { type: "button", class: "leise", onclick: () => beiErledigt(naechste) }, "Erledigt ✓")),
+        h("div", { class: "karte-text" }, h("p", { class: "titel" }, KARTEN[naechste]?.titel), tipp))
+      : [h("p", { class: "hinweis" }, "Alle vorgeschlagenen Karten sind erledigt."), tipp],
     weitere.length && h("details", {},
-      h("summary", {}, `Danach (${weitere.length})`),
+      h("summary", {}, `Weitere Karten danach (${weitere.length})`),
       h("ol", {}, weitere.map((k) => h("li", { class: erledigt.includes(k) ? "fertig" : "" },
-        `${kartenName(k)} – ${KARTEN[k]?.titel}${erledigt.includes(k) ? " ✓" : ""}`)))),
+        `${kartenName(k)}: ${KARTEN[k]?.titel}${erledigt.includes(k) ? " ✓" : ""}`)))),
   ];
 }
 
 // Der Tipp gehört immer zur Karte, die gerade empfohlen wird
 const kindertipp = (s, erledigt) => tippFuer(s.fokus, naechsteKarte(s, erledigt) || s.karten[0]);
+
+/** „am → Am“ so setzen, dass falsch und richtig auf einen Blick zu sehen sind */
+function beispiel(text) {
+  const teile = text.split(" → ");
+  if (teile.length !== 2) return h("li", {}, text);
+  return h("li", {}, h("span", { class: "alt" }, teile[0]), h("span", { class: "pfeil" }, "→"), h("span", { class: "neu" }, teile[1]));
+}
 
 function schwerpunktBlock(s, hoechste, erledigt = [], beiErledigt = null) {
   return h("article", { class: s.jetzt ? "schwerpunkt jetzt" : "schwerpunkt" },
@@ -256,9 +352,8 @@ function schwerpunktBlock(s, hoechste, erledigt = [], beiErledigt = null) {
       h("span", { class: "zahl" }, `${s.anzahl} Fehler${s.fokus !== "sonstiges" && (s.moeglich > 1 || s.anzahl > 1) ? ` bei ${s.moeglich} Gelegenheiten` : ""}`)),
     h("div", { class: "balken", role: "img", "aria-label": `Gewicht ${s.punkte.toFixed(1)}` },
       h("i", { style: `width:${Math.max(4, Math.round((s.punkte / hoechste) * 100))}%` })),
-    h("p", { class: "beispiele" }, s.beispiele.slice(0, 6).join(" · ")),
-    kartenBlock(s, erledigt, beiErledigt),
-    h("p", { class: "tipp" }, h("b", {}, "Tipp für das Kind: "), kindertipp(s, erledigt)));
+    h("ul", { class: "paare" }, s.beispiele.slice(0, 6).map(beispiel)),
+    kartenBlock(s, erledigt, beiErledigt));
 }
 
 function schwerpunktListen(plan, erledigt, beiErledigt) {
@@ -271,7 +366,7 @@ function schwerpunktListen(plan, erledigt, beiErledigt) {
     spaeter.length && h("details", { class: "spaeter" },
       h("summary", {}, `Später oder beobachten (${spaeter.length})`),
       spaeter.map((s) => schwerpunktBlock(s, hoechste, erledigt, beiErledigt))),
-    plan.zusatz.map((z) => h("p", { class: "zusatz" }, `Zusätzlich – ${z.grund}: ${kartenName(z.karte)} (${KARTEN[z.karte].titel})`)),
+    plan.zusatz.map((z) => h("p", { class: "zusatz" }, h("b", {}, `Zusätzlich: ${z.grund}. `), `${kartenName(z.karte)} (${KARTEN[z.karte].titel})`)),
   ];
 }
 
@@ -300,32 +395,31 @@ function zeigeErgebnis() {
   const offen = $("fehlerliste")?.open;
   const spaeterOffen = document.querySelector("#ergebnis .spaeter")?.open;
   leeren($("ergebnis"),
-    h("section", { class: "block" },
-      h("h2", {}, "Ergebnis"),
-      h("p", {}, `${e.wortzahl} Wörter, davon ${e.falscheWoerter} mit Fehlern.`),
-      h("p", { class: "markiert" }, markierterText(e)),
-      h("p", { id: "fehlerinfo", class: "hinweis", "aria-live": "polite" }, e.fehler.length ? "Tippe auf eine Markierung für Einzelheiten. ‸ = Zeichen fehlt." : "Keine Fehler gefunden."),
-      e.hinweise.map((t) => h("p", { class: "hinweis" }, t)),
-      e.fehler.length && h("details", { id: "fehlerliste", open: !!offen },
-        h("summary", {}, `Alle Fehler prüfen (${e.fehler.length - pruefung.ausgenommen.size} von ${e.fehler.length} gewertet)`),
-        h("ul", { class: "fehler" }, e.fehler.map((f) => h("li", {},
-          h("label", {},
-            h("input", {
-              type: "checkbox", checked: !pruefung.ausgenommen.has(f.id),
-              onchange: (ev) => {
-                ev.target.checked ? pruefung.ausgenommen.delete(f.id) : pruefung.ausgenommen.add(f.id);
-                if (pruefung.gespeichert) pruefung.gespeichert.aktuell = false;
-                zeigeErgebnis();
-              },
-            }),
-            h("span", {}, h("b", {}, `${f.geschrieben || "∅"} → ${f.richtig || "∅"}`), ` ${SCHWERPUNKTE[f.fokus]?.name || f.fokus}: ${f.text}`))))))),
-    plan.schwerpunkte.length && h("section", { class: "block" },
-      schwerpunktListen(plan, k?.erledigt || []),
-      h("div", { class: "zeile" },
-        k && h("button", { type: "button", id: "speichern", disabled: gespeichert, onclick: speichereErgebnis },
-          gespeichert ? "Gespeichert ✓" : `Für ${k.kuerzel} speichern`),
-        h("button", { type: "button", class: "leise", onclick: () => zeigeTippkarte(k?.kuerzel || "", plan, k?.erledigt || []) }, "Tippkarte für das Kind")),
-      !k && h("p", { class: "hinweis" }, "Zum Speichern oben ein Kind wählen oder anlegen.")));
+    h("h2", {}, e.fehler.length ? `${e.falscheWoerter} von ${mehrzahl(e.wortzahl, "Wort", "Wörtern")} mit Fehlern` : "Keine Fehler gefunden"),
+    e.hinweise.map((t) => h("p", { class: "hinweis" }, t)),
+    schwerpunktListen(plan, k?.erledigt || []),
+    h("h2", {}, "Fehler im Text"),
+    h("p", { class: "markiert" }, markierterText(e)),
+    h("p", { id: "fehlerinfo", class: "hinweis", "aria-live": "polite" }, e.fehler.length ? "Tippe auf eine Markierung für Einzelheiten. ‸ = Zeichen fehlt." : ""),
+    e.fehler.length && h("details", { id: "fehlerliste", open: !!offen },
+      h("summary", {}, `Alle Fehler prüfen (${e.fehler.length - pruefung.ausgenommen.size} von ${e.fehler.length} gewertet)`),
+      h("ul", { class: "fehler" }, e.fehler.map((f) => h("li", {},
+        h("label", {},
+          h("input", {
+            type: "checkbox", checked: !pruefung.ausgenommen.has(f.id),
+            onchange: (ev) => {
+              ev.target.checked ? pruefung.ausgenommen.delete(f.id) : pruefung.ausgenommen.add(f.id);
+              if (pruefung.gespeichert) pruefung.gespeichert.aktuell = false;
+              zeigeErgebnis();
+            },
+          }),
+          h("span", {}, h("b", {}, `${f.geschrieben || "∅"} → ${f.richtig || "∅"}`), ` ${SCHWERPUNKTE[f.fokus]?.name || f.fokus}: ${f.text}`)))))),
+    !k && plan.schwerpunkte.length && h("p", { class: "hinweis" }, "Zum Speichern oben ein Kind wählen oder anlegen."),
+    h("button", { type: "button", id: "neu", class: "leise neustart", onclick: neuAnfangen }, "Neuen Text prüfen"),
+    plan.schwerpunkte.length && h("div", { class: "aktionsleiste" },
+      k && h("button", { type: "button", id: "speichern", disabled: gespeichert, onclick: speichereErgebnis },
+        gespeichert ? "Gespeichert ✓" : `Für ${k.kuerzel} speichern`),
+      h("button", { type: "button", class: k ? "leise" : "", onclick: () => zeigeTippkarte(k?.kuerzel || "", plan, k?.erledigt || []) }, "Tippkarte für das Kind")));
   const spaeter = document.querySelector("#ergebnis .spaeter");
   if (spaeter && spaeterOffen) spaeter.open = true;
 }
@@ -355,6 +449,11 @@ function speichereErgebnis() {
 }
 
 // ---------- Tippkarte ----------
+function schliesseTippkarte() {
+  document.body.classList.remove("tippkarte-offen");
+  leeren($("tippkarte"));
+}
+
 function zeigeTippkarte(name, plan, erledigt) {
   $("meldung").classList.remove("da");
   const punkte = plan.schwerpunkte.filter((s) => s.jetzt);
@@ -363,14 +462,16 @@ function zeigeTippkarte(name, plan, erledigt) {
     `Dein Rechtschreib-Tipp${name ? " für " + name : ""}`,
     ...zeilen.map(({ s, karte }, i) => `\n${i + 1}. ${s.name}\n${kindertipp(s, erledigt)}${karte ? `\nDeine Karte: ${kartenName(karte)}` : ""}`),
   ].join("\n");
-  const zu = () => { document.body.classList.remove("tippkarte-offen"); leeren($("tippkarte")); };
-  leeren($("tippkarte"), h("div", { class: "blatt", role: "dialog", "aria-label": "Tippkarte" },
-    h("h2", {}, `Dein Rechtschreib-Tipp${name ? ", " + name : ""}`),
-    h("p", {}, datum(new Date().toISOString())),
+  const blatt = h("div", { class: "blatt", role: "dialog", "aria-modal": "true", "aria-label": "Tippkarte", tabindex: "-1" },
+    h("div", { class: "blatt-kopf" },
+      teufel(),
+      h("div", {},
+        h("h2", {}, `Dein Rechtschreib-Tipp${name ? ", " + name : ""}`),
+        h("p", {}, datum(new Date().toISOString())))),
     zeilen.length ? zeilen.map(({ s, karte }, i) => h("section", {},
       h("h3", {}, `${i + 1}. ${s.name}`),
       h("p", {}, kindertipp(s, erledigt)),
-      karte && h("p", { class: "deinekarte" }, `Deine Karte: ${kartenName(karte)}`))) : h("p", {}, "Super – keine Übungsschwerpunkte!"),
+      karte && h("p", { class: "deinekarte" }, `Deine Karte: ${kartenName(karte)}`))) : h("p", {}, "Super, im Moment gibt es nichts zu üben!"),
     h("div", { class: "zeile nichtdrucken" },
       !VORSCHAU && h("button", { type: "button", onclick: () => window.print() }, "Drucken"),
       h("button", {
@@ -384,8 +485,10 @@ function zeigeTippkarte(name, plan, erledigt) {
           }
         },
       }, VORSCHAU ? "Text kopieren" : "Teilen / Kopieren"),
-      h("button", { type: "button", class: "leise", onclick: zu }, "Schließen"))));
+      h("button", { type: "button", class: "leise", onclick: schliesseTippkarte }, "Schließen")));
+  leeren($("tippkarte"), blatt);
   document.body.classList.add("tippkarte-offen");
+  blatt.focus();
 }
 
 // ---------- Kinder ----------
@@ -395,43 +498,49 @@ function zeigeKinder() {
   const k = kind(offenesKind);
   if (!k) {
     return leeren(ziel,
-      h("section", { class: "block" },
-        h("h2", {}, "Kinder"),
-        h("p", { class: "hinweis" }, "Bitte nur Kürzel verwenden, keine vollen Namen."),
-        h("ul", { class: "kinder" }, stand.kinder.map((x) => h("li", {},
-          h("button", { type: "button", class: "leise breit", onclick: () => { offenesKind = x.id; zeigeKinder(); } },
-            `${x.kuerzel} · Klasse ${x.klasse} · ${x.verlauf.length} Analyse(n)`)))),
-        kindFormular(() => { zeigeKinder(); zeigeKindwahl(); })));
+      h("h2", {}, "Kinder"),
+      h("p", { class: "hinweis" }, "Bitte nur Kürzel verwenden, keine vollen Namen."),
+      stand.kinder.length
+        ? h("ul", { class: "kinder" }, stand.kinder.map((x) => h("li", {},
+          h("button", { type: "button", class: "kind-knopf", onclick: () => { offenesKind = x.id; zeigeKinder(); window.scrollTo(0, 0); } },
+            avatar(x),
+            h("span", { class: "wer" }, h("b", {}, x.kuerzel), h("small", {}, `Klasse ${x.klasse}, ${mehrzahl(x.verlauf.length, "Analyse", "Analysen")}`))))))
+        : h("p", { class: "leer" }, "Noch kein Kind angelegt. Mit einem Kürzel kannst du Ergebnisse speichern."),
+      h("h3", { class: "neu-anlegen" }, "Neues Kind"),
+      kindFormular(() => { zeigeKinder(); zeigeKindwahl(); }));
   }
   const letzte = k.verlauf.slice(-VERLAUF_FUER_PLAN);
   const plan = gewichte(letzte.map((v) => v.ergebnis), einstellungenFuer(k));
   const abhaken = (nr) => { k.erledigt.push(nr); sichern(); zeigeKinder(); };
   leeren(ziel,
-    h("section", { class: "block" },
-      h("button", { type: "button", class: "leise", onclick: () => { offenesKind = ""; zeigeKinder(); } }, "‹ alle Kinder"),
+    h("button", { type: "button", class: "verweis zurueck", onclick: () => { offenesKind = ""; zeigeKinder(); } }, "Alle Kinder"),
+    h("div", { class: "titelzeile" },
+      avatar(k),
       h("h2", {}, `Lernplan ${k.kuerzel}`),
-      h("div", { class: "zeile" }, h("label", {}, "Klassenstufe ",
-        h("select", { onchange: (e) => { k.klasse = Number(e.target.value); sichern(); zeigeKinder(); zeigeKindwahl(); } },
-          [1, 2, 3, 4].map((n) => h("option", { value: n, selected: n === k.klasse }, String(n)))))),
-      letzte.length
-        ? [h("p", { class: "hinweis" }, `Aus den letzten ${letzte.length} gespeicherten Analysen.`), schwerpunktListen(plan, k.erledigt, abhaken),
-          h("button", { type: "button", onclick: () => zeigeTippkarte(k.kuerzel, plan, k.erledigt) }, "Tippkarte für das Kind")]
-        : h("p", {}, "Noch keine Analyse gespeichert.")),
-    k.erledigt.length && h("section", { class: "block" },
+      h("select", { "aria-label": "Klassenstufe", onchange: (e) => { k.klasse = Number(e.target.value); sichern(); zeigeKinder(); zeigeKindwahl(); } },
+        [1, 2, 3, 4].map((n) => h("option", { value: n, selected: n === k.klasse }, `Klasse ${n}`)))),
+    letzte.length
+      ? [h("p", { class: "hinweis" }, letzte.length === 1 ? "Aus der letzten gespeicherten Analyse." : `Aus den letzten ${letzte.length} gespeicherten Analysen.`),
+        schwerpunktListen(plan, k.erledigt, abhaken),
+        h("button", { type: "button", class: "haupt", onclick: () => zeigeTippkarte(k.kuerzel, plan, k.erledigt) }, "Tippkarte für das Kind")]
+      : h("p", { class: "leer" }, "Noch keine Analyse gespeichert. Prüfe einen Text und tippe auf „Speichern“."),
+    k.erledigt.length && [
       h("h2", {}, "Erledigte Karten"),
+      h("p", { class: "hinweis" }, "Antippen, um eine Karte wieder zu öffnen."),
       h("p", { class: "chips" }, k.erledigt.map((nr) => h("button", {
         type: "button", class: "chip", title: "wieder öffnen",
         onclick: () => { k.erledigt = k.erledigt.filter((x) => x !== nr); sichern(); zeigeKinder(); },
-      }, `${nr} ×`)))),
-    k.verlauf.length && h("section", { class: "block" },
+      }, `${nr} ×`)))],
+    k.verlauf.length && [
       h("h2", {}, "Verlauf"),
       h("ul", { class: "verlauf" }, [...k.verlauf].reverse().map((v) => h("li", {},
         h("details", {},
-          h("summary", {}, `${datum(v.datum)} · ${MODI.find((m) => m[0] === v.ergebnis.modus)?.[1] || ""} · ${v.ergebnis.falscheWoerter} von ${v.ergebnis.wortzahl} Wörtern mit Fehlern`),
+          h("summary", {}, h("span", {}, `${datum(v.datum)}, ${MODI.find((m) => m[0] === v.ergebnis.modus)?.[1] || ""}`,
+            h("small", {}, `${v.ergebnis.falscheWoerter} von ${mehrzahl(v.ergebnis.wortzahl, "Wort", "Wörtern")} mit Fehlern`))),
           h("p", {}, h("b", {}, "Kind: "), v.geschrieben),
           h("p", {}, h("b", {}, "Richtig: "), v.richtig),
-          loeschKnopf("Analyse löschen", () => { k.verlauf = k.verlauf.filter((x) => x.id !== v.id); sichern(); zeigeKinder(); })))))),
-    h("section", { class: "block" },
+          loeschKnopf("Analyse löschen", () => { k.verlauf = k.verlauf.filter((x) => x.id !== v.id); sichern(); zeigeKinder(); })))))],
+    h("div", { class: "gefahrenzone" },
       loeschKnopf(`Kind ${k.kuerzel} mit allen Daten löschen`, () => {
         stand.kinder = stand.kinder.filter((x) => x.id !== k.id);
         offenesKind = "";
@@ -443,22 +552,29 @@ function zeigeKinder() {
 }
 
 // ---------- Karten ----------
+let kartenBox = 0; // 0 = alle Boxen
+
 function zeigeKartenliste(suche = "") {
   const s = suche.trim().toLowerCase();
-  const bloecke = [1, 2, 3].map((box) => {
+  leeren($("boxfilter"), [[0, "Alle"], [1, BOXEN[1]], [2, BOXEN[2]], [3, BOXEN[3]]].map(([nr, name]) => h("button", {
+    type: "button", class: "chip", "aria-pressed": String(kartenBox === nr),
+    onclick: () => { kartenBox = nr; zeigeKartenliste($("kartensuche").value); },
+  }, name)));
+  const bloecke = [1, 2, 3].filter((box) => !kartenBox || box === kartenBox).map((box) => {
     const bereiche = Object.entries(BEREICHE).filter(([nr]) => boxVonBereich(Number(nr)) === box).map(([nr, titel]) => {
       const karten = Object.values(KARTEN).filter((k) => k.bereich === Number(nr) &&
         (!s || k.nr === s || (!s.includes("/") && `${k.titel} ${titel}`.toLowerCase().includes(s)) || (s.includes("/") && k.nr.startsWith(s))));
       if (s && !karten.length) return null;
       return h("details", { open: !!s },
-        h("summary", {}, `${nr}. ${titel}`),
+        h("summary", {}, h("span", { class: "nr" }, nr), h("span", {}, titel)),
         karten.length
-          ? h("ul", {}, karten.map((k) => h("li", {}, h("b", {}, k.nr), ` ${k.titel}`)))
+          ? h("ul", { class: "karten" }, karten.map((k) => h("li", {}, h("b", {}, k.nr), h("span", {}, k.titel))))
           : h("p", { class: "hinweis" }, "Eigene Karten (nicht in der Übersicht aufgeführt)."));
     }).filter(Boolean);
-    return bereiche.length ? h("section", { class: "block" }, h("h2", {}, h("span", { class: `box box${box}` }, BOXEN[box])), bereiche) : null;
+    return bereiche.length ? h("section", {}, h("h2", {}, h("span", { class: `box box${box}` }, BOXEN[box])), bereiche) : null;
   });
-  leeren($("kartenliste"), bloecke.some(Boolean) ? bloecke : h("p", {}, "Keine Karte gefunden."));
+  leeren($("kartenliste"), bloecke.some(Boolean) ? bloecke
+    : h("p", { class: "leer" }, kartenBox ? "Keine Karte gefunden. Mit „Alle“ suchst du in allen Boxen." : "Keine Karte gefunden."));
 }
 
 // ---------- Mehr ----------
@@ -485,9 +601,9 @@ function zeigeMehr() {
       }
     },
   });
+  const gruppe = (titel, ...inhalt) => h("div", { class: "gruppe" }, h("h2", {}, titel), ...inhalt);
   leeren($("ansicht-mehr"),
-    h("section", { class: "block" },
-      h("h2", {}, "Gewichtung"),
+    gruppe("Gewichtung",
       h("p", { class: "hinweis" }, "Punkte = Anzahl Fehler × Gewicht der Klassenstufe × dein Faktor × (0,5 + Fehlerquote). Die Gewichte sind ein Vorschlag, kein geprüftes Diagnoseverfahren."),
       Object.entries(STUFEN).map(([stufe, name]) => h("details", {},
         h("summary", {}, name),
@@ -501,9 +617,8 @@ function zeigeMehr() {
             },
           }, [[0, "ausblenden"], [0.5, "weniger"], [1, "normal"], [2, "wichtiger"]].map(([w, t]) =>
             h("option", { value: w, selected: (stand.faktoren[id] ?? 1) === w }, t)))))))),
-    h("section", { class: "block" },
-      h("h2", {}, "Eigene Wörter"),
-      h("p", { class: "hinweis" }, "Namen, Orte, Klassenwörter – durch Leerzeichen getrennt."),
+    gruppe("Eigene Wörter",
+      h("p", { class: "hinweis" }, "Namen, Orte, Klassenwörter, durch Leerzeichen getrennt."),
       eigene,
       h("button", {
         type: "button",
@@ -515,25 +630,25 @@ function zeigeMehr() {
           melde("Eigene Wörter gespeichert.");
         },
       }, "Wörter speichern")),
-    h("section", { class: "block" },
-      h("h2", {}, "Sicherung"),
-      h("p", { class: "hinweis" }, "Alle Daten liegen nur in diesem Browser. Sichere sie regelmäßig."),
-      VORSCHAU ? h("p", { class: "hinweis" }, "In der Vorschau gibt es weder Drucken noch Herunterladen. Beides geht in der GitHub-Version.") : h("button", {
-        type: "button",
-        onclick: () => {
-          const url = URL.createObjectURL(new Blob([JSON.stringify(stand, null, 1)], { type: "application/json" }));
-          const a = h("a", { href: url, download: `fehlerteufel-sicherung-${new Date().toISOString().slice(0, 10)}.json` });
-          document.body.append(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-        },
-      }, "Sicherung herunterladen"),
-      h("p", {}, "Sicherung laden (ersetzt die jetzigen Daten): ", datei)),
-    h("section", { class: "block" },
-      h("h2", {}, "Über die App"),
+    gruppe("Sicherung",
+      h("p", { class: "hinweis" }, "Alle Daten liegen nur in diesem Browser. Sichere sie regelmäßig. Beim Laden werden die jetzigen Daten ersetzt."),
+      VORSCHAU && h("p", { class: "hinweis" }, "In der Vorschau gibt es weder Drucken noch Herunterladen. Beides geht in der GitHub-Version."),
+      h("div", { class: "zeile" },
+        !VORSCHAU && h("button", {
+          type: "button",
+          onclick: () => {
+            const url = URL.createObjectURL(new Blob([JSON.stringify(stand, null, 1)], { type: "application/json" }));
+            const a = h("a", { href: url, download: `fehlerteufel-sicherung-${new Date().toISOString().slice(0, 10)}.json` });
+            document.body.append(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          },
+        }, "Sicherung herunterladen"),
+        h("label", { class: "knopf" }, "Sicherung laden", datei))),
+    gruppe("Über die App",
       h("p", {}, "Kartennummern und Gliederung nach Beate Leßmann, Rechtschreibbox I–III. Die Karten selbst sind nicht enthalten."),
-      h("p", { class: "hinweis" }, "Wortliste aus igerman98/Hunspell de_DE (GPL) und wordfreq (CC BY-SA 4.0). Die Einordnung der Fehler ist regelbasiert und kann irren – bitte prüfe sie.")));
+      h("p", { class: "hinweis" }, "Wortliste aus igerman98/Hunspell de_DE (GPL) und wordfreq (CC BY-SA 4.0). Schriften Andika und Bricolage Grotesque (SIL Open Font License). Die Einordnung der Fehler ist regelbasiert und kann irren, bitte prüfe sie.")));
 }
 
 // ---------- Navigation und Start ----------
@@ -548,20 +663,25 @@ function wechsle(ansicht) {
 }
 
 for (const b of document.querySelectorAll("nav button")) b.addEventListener("click", () => wechsle(b.dataset.ansicht));
+for (const b of document.querySelectorAll(".stufen button")) {
+  b.addEventListener("click", () => {
+    const n = Number(b.dataset.schritt);
+    // „Kontrollieren“ ohne bisherigen Vorschlag erzeugt ihn gleich
+    if (n === 2 && pruefung.basis === null && !$("richtigtext").value.trim()) return mitWartezeit($("vorschlagen"), erzeugeVorschlag);
+    zeigeSchritt(n);
+  });
+}
 $("vorschlagen").addEventListener("click", (e) => mitWartezeit(e.currentTarget, erzeugeVorschlag));
+$("selbst").addEventListener("click", selbstEingeben);
 $("analysieren").addEventListener("click", (e) => mitWartezeit(e.currentTarget, analysieren));
 $("kindtext").addEventListener("input", verwerfeErgebnis);
 $("richtigtext").addEventListener("input", verwerfeErgebnis);
+for (const c of document.querySelectorAll("input[name=beob]")) c.addEventListener("change", verwerfeErgebnis);
 $("kartensuche").addEventListener("input", (e) => zeigeKartenliste(e.target.value));
-$("leeren").addEventListener("click", () => {
-  $("kindtext").value = "";
-  $("richtigtext").value = "";
-  pruefung.pruefen = [];
-  zeigePruefliste();
-  verwerfeErgebnis();
-  for (const c of document.querySelectorAll("input[name=beob]")) c.checked = false;
-});
+$("leeren").addEventListener("click", neuAnfangen);
+document.addEventListener("keydown", (e) => e.key === "Escape" && schliesseTippkarte());
 
+$("vorschauhinweis").hidden = !VORSCHAU;
 zeigeKindwahl();
 zeigeModi();
 

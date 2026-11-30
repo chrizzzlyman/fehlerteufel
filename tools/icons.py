@@ -11,7 +11,7 @@ def kurve(p0, p1, p2, n=40):
 
 def symbol(groesse, rand):
     s = 1024
-    bild = Image.new("RGB", (s, s), "#1f5c57")
+    bild = Image.new("RGB", (s, s), "#2b3fbf")
     d = ImageDraw.Draw(bild)
     def p(x, y):
         return (rand * s + x * (1 - 2 * rand), rand * s + y * (1 - 2 * rand))
@@ -20,13 +20,13 @@ def symbol(groesse, rand):
     def kreis(x, y, r, farbe):
         d.ellipse([p(x - r, y - r), p(x + r, y + r)], fill=farbe)
     # Hörner
-    flaeche(kurve((300, 420), (150, 300), (230, 120)) + kurve((230, 120), (300, 270), (450, 300)), "#fbe3a1")
-    flaeche(kurve((724, 420), (874, 300), (794, 120)) + kurve((794, 120), (724, 270), (574, 300)), "#fbe3a1")
-    kreis(512, 580, 330, "#d9483b")                      # Kopf
+    flaeche(kurve((300, 420), (150, 300), (230, 120)) + kurve((230, 120), (300, 270), (450, 300)), "#f2ad27")
+    flaeche(kurve((724, 420), (874, 300), (794, 120)) + kurve((794, 120), (724, 270), (574, 300)), "#f2ad27")
+    kreis(512, 580, 330, "#de4a3c")                      # Kopf
     for x in (400, 624):                                 # Augen
         kreis(x, 520, 78, "#ffffff")
-        kreis(x + 16, 534, 36, "#1c2523")
-    flaeche(kurve((350, 680), (512, 900), (674, 680)) + kurve((674, 680), (512, 745), (350, 680)), "#1c2523")
+        kreis(x + 16, 534, 36, "#1a2050")
+    flaeche(kurve((350, 680), (512, 900), (674, 680)) + kurve((674, 680), (512, 745), (350, 680)), "#1a2050")
     flaeche([(430, 712), (486, 718), (456, 765)], "#ffffff")   # Zahn
     return bild.resize((groesse, groesse), Image.LANCZOS)
 

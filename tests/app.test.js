@@ -149,6 +149,7 @@ test("Sicherungsdatei wird geprüft", () => {
 
 test("Offline-Liste enthält alle Programmdateien", () => {
   const sw = lies("../sw.js");
+  for (const [, schrift] of lies("../css/app.css").matchAll(/url\("\.\.\/(fonts\/[^"]+)"\)/g)) assert.ok(sw.includes(`"${schrift}"`), schrift);
   for (const [, pfad] of lies("../js/app.js").matchAll(/from "\.\.?\/([^"]+)"/g)) {
     const voll = pfad.startsWith("data/") ? pfad : `js/${pfad}`;
     assert.ok(sw.includes(`"${voll}"`), voll);
