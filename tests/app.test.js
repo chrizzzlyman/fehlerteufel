@@ -47,7 +47,7 @@ const FAELLE = [
   ["Heuser", "Häuser", "ableiten", "29/1"], ["leuft", "läuft", "ableiten", "30/3"], ["schleft", "schläft", "ableiten", "29/5"],
   ["Kese", "Käse", "merkbuchstaben", "11/1"], ["Kwelle", "Quelle", "merkbuchstaben", "11/4"],
   ["gmalt", "gemalt", "vorsilben", "15/1"], ["ferlieren", "verlieren", "vorsilben", "15/4"],
-  ["spiln", "spielen", "ie", "40/5"], ["Libe", "Liebe", "ie", "40/1"], ["Tieger", "Tiger", "ie", "40/7"],
+  ["spiln", "spielen", "ie", "40/5"], ["Libe", "Liebe", "ie", "40/1"], ["Tieger", "Tiger", "ie", "11/5"],
   ["Schpinne", "Spinne", "sp_st", "10/1"], ["Schtein", "Stein", "sp_st", "10/3"],
   ["faren", "fahren", "dehnung_h", "41/6"], ["Zan", "Zahn", "dehnung_h", "41/1"], ["get", "geht", "dehnung_h", "33/10"],
   ["Rolla", "Roller", "endsilben", "14/7"], ["Vogl", "Vogel", "endsilben", "14/3"],
@@ -208,5 +208,21 @@ test("Andere Wörter am Satzanfang bekommen keine Nomenkarte", () => {
     const e = analysiere(kind, richtig, { lex });
     assert.ok(!e.fehler.some((f) => f.fokus === "nomen"), richtig);
     assert.ok(e.fehler.some((f) => f.zeichen === "SA"), richtig);
+  }
+});
+
+test("Langes i ohne e: Karte 11/5 statt 1/5", () => {
+  for (const [kind, richtig] of [["wampr", "Vampir"], ["Vampr", "Vampir"], ["Vampier", "Vampir"], ["Tger", "Tiger"], ["Teger", "Tiger"],
+    ["Gel", "Igel"], ["Maschne", "Maschine"], ["Krokodl", "Krokodil"], ["wr", "wir"], ["mr", "mir"], ["Benzn", "Benzin"], ["Musk", "Musik"]]) {
+    const k = karten(kind, richtig, "woerter");
+    assert.ok(k.includes("11/5"), `${kind} → ${richtig}: ${k}`);
+    assert.ok(!k.includes("1/5"), `${kind} → ${richtig}: ${k}`);
+  }
+});
+
+test("„ie“-Wörter und kurzes i bekommen keine Merkwort-Karte", () => {
+  for (const [kind, richtig] of [["Brf", "Brief"], ["Bne", "Biene"], ["Bine", "Biene"], ["Fsch", "Fisch"], ["lustg", "lustig"], ["wengen", "wenigen"], ["bn", "bin"], ["mt", "mit"], ["Lehrern", "Lehrerin"]]) {
+    const k = karten(kind, richtig, "woerter");
+    assert.ok(!k.includes("11/5"), `${kind} → ${richtig}: ${k}`);
   }
 });

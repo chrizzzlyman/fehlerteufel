@@ -33,7 +33,7 @@ export const SCHWERPUNKTE = {
   merkbuchstaben: S("Ä-Merkwörter, C, Qu", 2, "Das sind Merkwörter. Schreib sie auf deine Merkliste und übe sie öfter. Statt „kw“ schreibt man „Qu“."),
   doppel: S("Doppelte Mitlaute", 2, "Hörst du vorne einen kurzen Selbstlaut? Dann kommt oft ein doppelter Mitlaut: Ball, Sonne, Mutter."),
   ck_tz: S("ck, tz, chs und x", 2, "Nach einem kurzen Selbstlaut schreibt man ck statt kk und tz statt zz. Nach l, n, r steht nur k oder z."),
-  ie: S("Langes i (ie)", 2, "Ein langes i schreibst du meistens als „ie“: Biene, Liebe. Nur wenige Merkwörter haben bloß i (Tiger)."),
+  ie: S("Langes i (ie oder i)", 2, "Ein langes i schreibst du meistens als „ie“: Biene, Liebe. Manche Wörter klingen lang, haben aber nur ein i. Die merkst du dir: Tiger, Igel, Vampir."),
   dehnung_h: S("Das h im Wort", 2, "Vor l, m, n, r steht manchmal ein stummes h (fahren, Stuhl). Bei „er sieht“ hilft: se-hen – da hörst du das h."),
   doppelvokal: S("Doppelte Selbstlaute (aa, ee, oo)", 2, "Wörter mit aa, ee und oo sind Merkwörter: Boot, See, Haar."),
   verlaengern: S("Verlängern (b/p, d/t, g/k)", 3, "Verlängere das Wort: Hund – Hunde, er lebt – leben. Dann hörst du, welchen Buchstaben du brauchst."),

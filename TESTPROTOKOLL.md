@@ -7,8 +7,9 @@
 | 3 | richtige Texte (Fehlalarm), 2000 Zufallsläufe, Laufzeit, Bedienung im Browser | verirrte „0“ in der Anzeige, doppeltes Speichern, Karten bei wörtlicher Rede, langsame Analyse, Hörkarte bei unnötiger Verdopplung |
 | 4 | Rückmeldung aus der Praxis: Einzelwort „hunt“ | Einzelwort galt als Satzanfang (Karte 19/2 statt 16/2); Vorschlag schrieb „schnel“ groß und ließ „schule“ klein |
 | 5 | Wunsch aus der Praxis: Nomen am Satzanfang | zusätzlich zur Satzanfang-Karte eine Nomenkarte; Ausnahmen für Wörter wie „Bitte“, „Halt“ und Aufforderungen |
+| 6 | Rückmeldung aus der Praxis: „wampr“ | bei langem i ohne e kam 1/5 (ie hören) statt 11/5; „wir“, „Benzin“, „Musik“ galten als kurz, „lustig“ als lang |
 
-Letzter Stand: 18/18 automatische Tests bestanden; Browserdurchlauf in Chrome (Handybreite) ohne Fehlermeldung,
+Letzter Stand: 20/20 automatische Tests bestanden; Browserdurchlauf in Chrome (Handybreite) ohne Fehlermeldung,
 auch offline. Schreibvorschlag bei der Testliste aus Runde 1: 103 von 114 richtig. Die Liste wurde beim Entwickeln
 benutzt – bei neuen Kindertexten ist mit einer niedrigeren Trefferquote zu rechnen.
 

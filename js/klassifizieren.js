@@ -55,9 +55,18 @@ const HOERKARTE = {
   h: ["5/1"], j: ["5/7"], r: ["5/8", "5/9"], w: ["9/7"],
 };
 
+// langes i, das sich aus der Schreibung allein nicht erkennen lässt
+const LANG_MIT_I = new Set("wir mir dir benzin musik fabrik berlin kritik politik".split(" "));
+// Karten für Wörter, die lang klingen, aber nur mit „i“ geschrieben werden (Plakat Box I, bei 1/5)
+const MERKWORT_I = ["11/5", "13/7", "40/7"];
+
 /** Länge des Selbstlauts an Position i: "lang" oder "kurz" */
 export function vokalLaenge(c, i, lex, len = 1) {
   if (len > 1) return "lang";
+  if (c[i] === "i") {
+    if (LANG_MIT_I.has(c) && i === c.lastIndexOf("i")) return "lang";
+    if (i >= 2 && /^ig(e|en|er|es|em|t|te|keit)?$/.test(c.slice(i))) return "kurz"; // lustig, wenige
+  }
   const rest = c.slice(i + 1);
   if (rest === "") return "lang";
   if (rest[0] === "h" || rest[0] === "ß" || (c[i] === "i" && rest[0] === "e") || rest[0] === c[i]) return "lang";
@@ -69,7 +78,9 @@ export function vokalLaenge(c, i, lex, len = 1) {
   return lex && lex.kennt(c + "e") ? "lang" : "kurz"; // Brot – Brote
 }
 
-function vokalKarten(v, laenge) {
+function vokalKarten(v, laenge, folgt = "") {
+  // 1/5 übt das „ie“ – für ein langes i ohne e gehört eine andere Karte dazu
+  if (v === "i" && laenge === "lang" && folgt !== "e") return [folgt === "h" ? "13/8" : "11/5"];
   const t = {
     a: ["1/1", "1/2"], e: ["1/3", "1/4"], i: ["1/5", "1/6"], o: ["1/7", "1/8"],
     u: ["1/9", "1/10"], "ö": ["3/1", "3/2"], "ü": ["3/3", "3/4"], "ä": ["13/1", "13/2"],
@@ -226,7 +237,7 @@ function einordnen(op, c, richtig, lex) {
   if (doppeltZuviel) {
     if (g[0] === "s") return b("sz", ["46/1"]);
     const vi = r || c[i - 1] !== g ? i - 1 : i - 2; // Selbstlaut vor dem Mitlaut
-    const hoeren = istVokal(c[vi]) ? vokalKarten(c[vi], vokalLaenge(c, vi, lex)) : [];
+    const hoeren = istVokal(c[vi]) ? vokalKarten(c[vi], vokalLaenge(c, vi, lex), c[vi + 1]) : [];
     return b("doppel", ["36/11", ...hoeren], `„${g[0]}${g[0]}“ unnötig verdoppelt`);
   }
 
@@ -245,12 +256,12 @@ function einordnen(op, c, richtig, lex) {
   if (r === "ie" && ["i", "ih", "ii"].includes(g)) return b("ie", ["40/1", "40/2", "40/3"]);
   if (r === "ie" && g === "ei") return b("ie", ["40/2", "40/1"]);
   if (r === "i" && (g === "ie" || g === "ih")) {
-    return vokalLaenge(c, i, lex) === "lang" ? b("ie", ["40/7", "13/7", "11/5"]) : b("vokale", ["1/6"]);
+    return vokalLaenge(c, i, lex) === "lang" ? b("ie", MERKWORT_I) : b("vokale", ["1/6"]);
   }
   if (r === "ih") return b("ie", ["13/8"]);
   if (zug === "fehlt" && r === "e" && vorher === "i") return b("ie", ["40/1", "40/2", "40/3"], "„ie“ nur als „i“ geschrieben");
   if (zug === "zuviel" && g === "e" && vorher === "i") {
-    return vokalLaenge(c, i - 1, lex) === "lang" ? b("ie", ["40/7", "13/7", "11/5"], "„ie“ statt „i“") : b("vokale", ["1/6"], "„ie“ statt „i“");
+    return vokalLaenge(c, i - 1, lex) === "lang" ? b("ie", MERKWORT_I, "„ie“ statt „i“") : b("vokale", ["1/6"], "„ie“ statt „i“");
   }
 
   // Doppelvokale
@@ -382,7 +393,8 @@ function einordnen(op, c, richtig, lex) {
   }
 
   // Selbstlaute
-  if (r.length === 1 && istVokal(r)) return b("vokale", vokalKarten(r, vokalLaenge(c, i, lex)));
+  if (r === "i" && c[i + 1] !== "e" && c[i + 1] !== "h" && vokalLaenge(c, i, lex) === "lang") return b("ie", MERKWORT_I);
+  if (r.length === 1 && istVokal(r)) return b("vokale", vokalKarten(r, vokalLaenge(c, i, lex), c[i + 1]));
   if (!r) return b("lautebene", ["27/1", "27/3"]);
 
   // übrige Mitlaute: Hörkarte des richtigen Buchstabens
