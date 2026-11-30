@@ -187,3 +187,26 @@ test("Vorschlag für Einzelwörter: nur Nomen groß", () => {
   }
   assert.equal(vorschlag.text("der hunt rennt").korrigiert, "Der Hund rennt");
 });
+
+test("Nomen am Satzanfang: Satzanfang und Nomenkarte", () => {
+  for (const [kind, richtig, nomenkarte] of [
+    ["hunde bellen laut.", "Hunde bellen laut.", "16/2"], ["er lacht. hunde bellen.", "Er lacht. Hunde bellen.", "16/2"],
+    ["lisa ruft.", "Lisa ruft.", "16/3"], ["schule macht spaß.", "Schule macht Spaß.", "16/2"], ["spiel macht Spaß.", "Spiel macht Spaß.", "16/2"],
+    ["sonne scheint.", "Sonne scheint.", "16/2"], ["montag war schön.", "Montag war schön.", "16/7"],
+  ]) {
+    const k = karten(kind, richtig);
+    assert.ok(k.includes(nomenkarte), `${kind}: ${k}`);
+    assert.ok(k.some((x) => x.startsWith("19/")), `${kind}: ${k}`);
+  }
+});
+
+test("Andere Wörter am Satzanfang bekommen keine Nomenkarte", () => {
+  for (const richtig of ["Der Hund rennt.", "Er lacht.", "Dann ging er.", "Bitte komm.", "Halt an!", "Morgen gehen wir.", "Wegen dem Regen.",
+    "Spiel mit mir!", "Schau mal!", "Lauf schnell.", "Frag Mama.", "Liebe Oma, ich komme.", "Links ist er.", "Juhu, Ferien!", "Essen ist fertig.",
+    "Schnell weg.", "Am Abend kam er.", "Heute ist es kalt.", "Sein Hund bellt.", "Mal sehen."]) {
+    const kind = richtig[0].toLowerCase() + richtig.slice(1);
+    const e = analysiere(kind, richtig, { lex });
+    assert.ok(!e.fehler.some((f) => f.fokus === "nomen"), richtig);
+    assert.ok(e.fehler.some((f) => f.zeichen === "SA"), richtig);
+  }
+});

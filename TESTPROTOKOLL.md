@@ -6,8 +6,9 @@
 | 2 | ganze Texte: Satzanfang, Nomen, wörtliche Rede, Zusammen-/Getrenntschreibung | Großschreibung im Vorschlag, unbekannte Namen, „Fuß ball“ |
 | 3 | richtige Texte (Fehlalarm), 2000 Zufallsläufe, Laufzeit, Bedienung im Browser | verirrte „0“ in der Anzeige, doppeltes Speichern, Karten bei wörtlicher Rede, langsame Analyse, Hörkarte bei unnötiger Verdopplung |
 | 4 | Rückmeldung aus der Praxis: Einzelwort „hunt“ | Einzelwort galt als Satzanfang (Karte 19/2 statt 16/2); Vorschlag schrieb „schnel“ groß und ließ „schule“ klein |
+| 5 | Wunsch aus der Praxis: Nomen am Satzanfang | zusätzlich zur Satzanfang-Karte eine Nomenkarte; Ausnahmen für Wörter wie „Bitte“, „Halt“ und Aufforderungen |
 
-Letzter Stand: 16/16 automatische Tests bestanden; Browserdurchlauf in Chrome (Handybreite) ohne Fehlermeldung,
+Letzter Stand: 18/18 automatische Tests bestanden; Browserdurchlauf in Chrome (Handybreite) ohne Fehlermeldung,
 auch offline. Schreibvorschlag bei der Testliste aus Runde 1: 103 von 114 richtig. Die Liste wurde beim Entwickeln
 benutzt – bei neuen Kindertexten ist mit einer niedrigeren Trefferquote zu rechnen.
 

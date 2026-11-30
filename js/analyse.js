@@ -127,6 +127,24 @@ function nomenArt(richtig, davor, davor2, lex) {
 }
 
 const hatGross = (w) => w[0] !== w[0].toLowerCase();
+// sehen in der Wortliste wie Nomen aus, sind am Satzanfang aber meist keine
+const SCHEINNOMEN = woerter("ich du er sie es wir ihr sein paar mal bitte danke halt los morgen heute gestern vorgestern übermorgen links rechts samt trotz wegen falls hallo hi tschüss juhu hurra aua oh ach na nanu hui huch igitt pfui psst tja okay ok");
+const HILFSVERBEN = woerter("ist war sind waren hat hatte haben hatten kann konnte will wollte wird wurde soll sollte muss musste darf durfte möchte");
+
+/** Am Satzanfang ist jedes Wort groß – ist es auch von sich aus ein Nomen? Im Zweifel nein. */
+export function istNomen(richtig, danach, lex) {
+  const c = richtig.toLowerCase();
+  if (!hatGross(richtig) || ARTIKEL.has(c) || SCHEINNOMEN.has(c)) return false;
+  const g = lex.grossForm(c), k = lex.kleinForm(c);
+  if (k && !g) return false;
+  // Aufforderung („Spiel mit mir“): nur Nomen, wenn gleich ein Verb folgt („Spiel macht Spaß“)
+  const folgtVerb = HILFSVERBEN.has(danach.toLowerCase()) || (!!danach && !hatGross(danach) && lex.istVerb(danach));
+  if ((lex.istVerb(c + "en") || lex.istVerb(c + "n")) && !folgtVerb) return false;
+  if (!k) return true; // auch unbekannte Wörter: meist Namen oder Zusammensetzungen
+  if (danach && hatGross(danach)) return false; // „Liebe Oma“
+  const grundform = k.art.includes("v") && k.klein.endsWith("n"); // „Essen“, „Leben“
+  return g.rang * 2 < k.rang || (g.rang < k.rang && !grundform);
+}
 const alleGross = (w) => w.length > 1 && w === w.toUpperCase() && w !== w.toLowerCase();
 
 function grossKlein(g, r, kontext, lex) {
@@ -175,7 +193,7 @@ function zusammenGetrennt(g, r, lex) {
 }
 
 // ---------- Gelegenheiten (wie oft kam das Phänomen vor?) ----------
-function zaehleGelegenheiten(richtig, satzanfang, lex, modus, z) {
+function zaehleGelegenheiten(richtig, danach, satzanfang, lex, modus, z) {
   const c = richtig.toLowerCase();
   const plus = (f) => (z[f] = (z[f] || 0) + 1);
   plus("vokale");
@@ -199,7 +217,7 @@ function zaehleGelegenheiten(richtig, satzanfang, lex, modus, z) {
   if (/ä/.test(c)) plus("ableiten");
   if (/ß|ss|s$/.test(c)) plus("sz");
   if (satzanfang) plus("satzzeichen");
-  if (hatGross(richtig) && !satzanfang) plus("nomen");
+  if (hatGross(richtig) && (!satzanfang || istNomen(richtig, danach, lex))) plus("nomen");
   if (!hatGross(richtig) && (lex.istVerb(c) || lex.istAdjektiv(c))) plus("verb_adj");
   if (["das", "dass", "man", "mann", "mal"].includes(c)) plus("sonderfaelle");
   if (/c(?![hk])|y|ph|th|^chef|garage/.test(c)) plus("fremdwoerter");
@@ -277,8 +295,9 @@ export function analysiere(geschrieben, richtig, { modus = "text", lex, beobacht
     ziel.push(eintrag.id);
   };
 
+  const folgewort = (i) => (Rg[i + 1]?.art === "w" ? Rg[i + 1].t : "");
   Rg.forEach((t, i) => {
-    if (t.art === "w") zaehleGelegenheiten(t.t, anfang[i], lex, modus, gelegenheiten);
+    if (t.art === "w") zaehleGelegenheiten(t.t, folgewort(i), anfang[i], lex, modus, gelegenheiten);
     else if (/^[.!?]$/.test(t.t)) gelegenheiten.satzzeichen = (gelegenheiten.satzzeichen || 0) + 1;
     else if (t.t === '"' || t.t === ":") gelegenheiten.woertliche_rede = (gelegenheiten.woertliche_rede || 0) + 1;
     else if (t.t === ",") gelegenheiten.komma = (gelegenheiten.komma || 0) + 1;
@@ -331,6 +350,10 @@ export function analysiere(geschrieben, richtig, { modus = "text", lex, beobacht
 
     const gk = grossKlein(g[0].t, r[0].t, kontext, lex);
     if (gk) neuerFehler(gk, gText, rText, ids);
+    // Nomen am Satzanfang: Satzanfang UND Nomen üben
+    if (gk?.zeichen === "SA" && istNomen(r[0].t, folgewort(j), lex)) {
+      neuerFehler({ fokus: "nomen", karten: nomenArt(r[0].t, kontext.davor, kontext.davor2, lex), text: "Nomen kleingeschrieben" }, gText, rText, ids);
+    }
     for (const f of klassifiziere(r[0].t, g[0].t, lex)) neuerFehler(f, gText, rText, ids);
   }
 
