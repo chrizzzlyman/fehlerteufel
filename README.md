@@ -32,7 +32,11 @@ Klassenstufe, zuletzt gewähltes Kind und Warnschwelle bleiben nach dem Schließ
 
 ## Karten vergeben und Übersicht
 
-- **Vergeben:** Im Lernplan eines Kindes (Kinder, dann das Kind antippen) suchst du eine Karte über Nummer
+- **Vergeben im Reiter „Karten“:** Oben wählst du unter „Karten vergeben an“ das Kind (vorbelegt ist das zuletzt gewählte
+  Kind, „Niemand“ zeigt die Liste nur an). Jede Karte hat einen Knopf „Vergeben“; ein zweiter Tipp („✓ Vergeben“)
+  nimmt sie zurück. Aufgeklappte Bereiche, Suche und Scrollposition bleiben dabei stehen. Steht eine Karte schon bei
+  anderen Kindern, sind die Namen dabei, und der Knopf warnt schon vorher, wenn die Schwelle erreicht würde.
+- **Vergeben im Lernplan:** Im Lernplan eines Kindes (Kinder, dann das Kind antippen) suchst du eine Karte über Nummer
   („16/1“), Bereich („16“) oder Stichwort und tippst sie an. Bei einer Empfehlung der Analyse genügt „Vergeben“.
   „Erledigt ✓“ beendet die Vergabe, „Zurücknehmen“ macht sie rückgängig.
 - **Übersicht:** Die Liste unter „Kinder“ zeigt bei jedem Kind die vergebenen Karten. Darunter steht „Vergebene Karten“,
@@ -71,6 +75,7 @@ Keine Kinderdaten ins Repository hochladen (auch keine Sicherungsdateien).
     python3 -m http.server 8000          # dann http://localhost:8000
     python3 tests/browser_test.py http://localhost:8000/ /tmp   # braucht Playwright und Chrome
     python3 tests/browser_vergabe.py http://localhost:8000/ /tmp   # Kartenvergabe, Warnung, gemerkte Einstellungen
+    python3 tests/browser_kartenreiter.py http://localhost:8000/ /tmp   # Vergabe im Reiter „Karten“
 
 Wortliste neu bauen (`pip install wordfreq`, `npm pack dictionary-de`):
 

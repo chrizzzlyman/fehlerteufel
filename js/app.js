@@ -505,6 +505,7 @@ function speichereErgebnis() {
 function zeichneNeu() {
   if (!$("ansicht-kinder").hidden) zeigeKinder();
   if (!$("ansicht-pruefen").hidden && pruefung.ergebnis) zeigeErgebnis();
+  if (!$("ansicht-karten").hidden) zeigeKartenliste($("kartensuche").value);
 }
 
 function kartevergeben(k, nr) {
@@ -723,34 +724,101 @@ function zeigeKinder() {
 
 // ---------- Karten ----------
 let kartenBox = 0; // 0 = alle Boxen
+let kartenKind; // Kind, dem im Reiter „Karten“ vergeben wird (undefined = noch nicht gewählt)
+const kartenOffen = new Set(); // aufgeklappte Bereiche, damit sie beim Vergeben offen bleiben
 
-function zeigeKartenliste(suche = "") {
+/** Das Kind für die Vergabe: die eigene Wahl, sonst das zuletzt gewählte Kind. "" = nur ansehen. */
+function vergabeKind() {
+  const id = kartenKind ?? stand.einstellungen.letztesKind;
+  return kind(id) || null;
+}
+
+function kartenKindwahl() {
+  const k = vergabeKind();
+  if (!stand.kinder.length) {
+    return h("p", { class: "hinweis" }, "Lege unter „Kinder“ zuerst ein Kind an, dann kannst du hier Karten vergeben.");
+  }
+  return h("label", { class: "vergabewahl" },
+    h("span", {}, "Karten vergeben an"),
+    h("select", {
+      id: "karten-kind",
+      onchange: (e) => { kartenKind = e.target.value; zeigeKartenliste($("kartensuche").value); },
+    },
+      h("option", { value: "", selected: !k }, "Niemand (nur ansehen)"),
+      stand.kinder.map((x) => h("option", { value: x.id, selected: k?.id === x.id }, x.kuerzel))));
+}
+
+/** Karte für das gewählte Kind vergeben oder zurücknehmen. Die Liste bleibt dabei an ihrer Stelle. */
+function kartenUmschalten(k, nr) {
+  if (meineKarten(k).includes(nr)) {
+    vergabe.nimmZurueck(k, nr);
+    sichern();
+    melde(`Karte ${nr} von ${k.kuerzel} zurückgenommen.`);
+  } else {
+    vergabe.vergebe(k, nr);
+    sichern();
+    const hinweis = kartenHinweis(k, nr, true);
+    melde(`Karte ${nr} an ${k.kuerzel} vergeben.${hinweis?.warnung ? " " + hinweis.text : ""}`, hinweis?.warnung ? 7000 : 3500);
+  }
+  zeigeKartenliste($("kartensuche").value, nr);
+}
+
+function kartenZeile(karte, k, wer) {
+  const warnAb = stand.einstellungen.warnAb;
+  const hat = wer.get(karte.nr) || [];
+  const meine = !!k && hat.some((x) => x.id === k.id);
+  const andere = k ? hat.filter((x) => x.id !== k.id) : hat;
+  const wuerde = !!k && !meine && andere.length > 0 && warnAb > 0 && andere.length + 1 >= warnAb;
+  const erledigt = !!k && !meine && (k.erledigt || []).includes(karte.nr);
+  const knopf = k && h("button", {
+    type: "button",
+    class: `vergeben-knopf${meine ? " ist" : ""}${wuerde ? " achtung" : ""}`,
+    "aria-pressed": String(meine),
+    "aria-label": meine ? `Karte ${karte.nr} von ${k.kuerzel} zurücknehmen` : `Karte ${karte.nr} an ${k.kuerzel} vergeben`,
+    onclick: () => kartenUmschalten(k, karte.nr),
+  }, meine ? "✓ Vergeben" : "Vergeben");
+  const vermerk = [
+    wuerde && `Achtung: Mit ${k.kuerzel} wären es ${andere.length + 1} Kinder.`,
+    erledigt && `${k.kuerzel} hat diese Karte schon erledigt.`,
+  ].filter(Boolean).join(" ");
+  return h("li", { class: warnAb > 0 && hat.length >= warnAb ? "mehrfach" : "", "data-karte": karte.nr },
+    h("b", {}, karte.nr),
+    h("div", { class: "karte-info" },
+      h("span", {}, karte.titel),
+      hat.length > 0 && h("small", { class: "halter" }, hat.map((x) => x.kuerzel).join(", ")),
+      vermerk && h("small", { class: wuerde ? "vermerk achtung" : "vermerk" }, vermerk)),
+    knopf);
+}
+
+/** fokus: Kartennummer, deren Knopf nach dem Neuzeichnen wieder den Fokus bekommt */
+function zeigeKartenliste(suche = "", fokus = "") {
   const s = suche.trim().toLowerCase();
   const wer = vergabe.halter(stand.kinder);
-  const warnAb = stand.einstellungen.warnAb;
+  const k = vergabeKind();
+  leeren($("kartenkind-zeile"), kartenKindwahl());
   leeren($("boxfilter"), [[0, "Alle"], [1, BOXEN[1]], [2, BOXEN[2]], [3, BOXEN[3]]].map(([nr, name]) => h("button", {
     type: "button", class: "chip", "aria-pressed": String(kartenBox === nr),
     onclick: () => { kartenBox = nr; zeigeKartenliste($("kartensuche").value); },
   }, name)));
   const bloecke = [1, 2, 3].filter((box) => !kartenBox || box === kartenBox).map((box) => {
     const bereiche = Object.entries(BEREICHE).filter(([nr]) => boxVonBereich(Number(nr)) === box).map(([nr, titel]) => {
-      const karten = sucheKarten(s).filter((k) => k.bereich === Number(nr));
+      const karten = sucheKarten(s).filter((x) => x.bereich === Number(nr));
       if (s && !karten.length) return null;
-      return h("details", { open: !!s },
+      return h("details", {
+        open: !!s || kartenOffen.has(nr),
+        // beim Suchen wird alles aufgeklappt, das merken wir uns nicht
+        ontoggle: (e) => { if (!s) e.currentTarget.open ? kartenOffen.add(nr) : kartenOffen.delete(nr); },
+      },
         h("summary", {}, h("span", { class: "nr" }, nr), h("span", {}, titel)),
         karten.length
-          ? h("ul", { class: "karten" }, karten.map((k) => {
-            const hat = wer.get(k.nr) || [];
-            return h("li", { class: warnAb > 0 && hat.length >= warnAb ? "mehrfach" : "" },
-              h("b", {}, k.nr), h("span", {}, k.titel),
-              hat.length > 0 && h("small", { class: "halter" }, hat.map((x) => x.kuerzel).join(", ")));
-          }))
+          ? h("ul", { class: "karten" }, karten.map((x) => kartenZeile(x, k, wer)))
           : h("p", { class: "hinweis" }, "Eigene Karten (nicht in der Übersicht aufgeführt)."));
     }).filter(Boolean);
     return bereiche.length ? h("section", {}, h("h2", {}, h("span", { class: `box box${box}` }, BOXEN[box])), bereiche) : null;
   });
   leeren($("kartenliste"), bloecke.some(Boolean) ? bloecke
     : h("p", { class: "leer" }, kartenBox ? "Keine Karte gefunden. Mit „Alle“ suchst du in allen Boxen." : "Keine Karte gefunden."));
+  if (fokus) $("kartenliste").querySelector(`li[data-karte="${fokus}"] .vergeben-knopf`)?.focus({ preventScroll: true });
 }
 
 // ---------- Mehr ----------
@@ -768,6 +836,7 @@ function zeigeMehr() {
         baueWortschatz();
         pruefung.kindId = kind(stand.einstellungen.letztesKind) ? stand.einstellungen.letztesKind : "";
         offenesKind = "";
+        kartenKind = undefined;
         verwerfeErgebnis();
         zeigeKindwahl();
         zeigeMehr();
