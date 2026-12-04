@@ -115,7 +115,7 @@ textarea::placeholder, input::placeholder { color: var(--leise); opacity: .8; }
 .fuerwen { margin-top: .5rem; }
 #kindzeile { margin: 0; gap: .4rem; }
 #kindwahl { flex: 1 1 7.5rem; min-width: 0; }
-#klasse-ohne { flex: none; }
+#klasse-wahl { flex: none; }
 #kindzeile select { padding-left: .65rem; padding-right: 1.8rem; background-position: right .8rem center, right .45rem center; }
 #kindzeile button { flex: none; padding: .4rem .7rem; }
 #neues-kind form { background: var(--blau-zart); border-radius: .9rem; padding: .7rem; }
@@ -198,8 +198,11 @@ ul.paare li { overflow-wrap: anywhere; }
 /* Die empfohlene Karte sieht aus wie die echte Karteikarte: Reiter, rote Kopflinie, Schreiblinien */
 .karte-jetzt { position: relative; margin-top: 2.1rem; background: var(--papier); border-radius: 0 .5rem .5rem .5rem; box-shadow: var(--schatten); }
 .karte-jetzt > .box { position: absolute; left: 0; bottom: 100%; padding: .15rem 1rem .1rem; border-radius: .6rem .6rem 0 0; }
-.karte-kopf { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .7rem .9rem .6rem 1rem; border-bottom: 2px solid var(--kartenrot); }
+.karte-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem .75rem; padding: .7rem .9rem .6rem 1rem; border-bottom: 2px solid var(--kartenrot); }
 .karte-kopf strong { font: 800 2.1rem/1 var(--titel-schrift); font-variant-numeric: tabular-nums; }
+.karte-aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.karte-aktionen button { min-height: 2.5rem; padding: .2rem .8rem; }
+.vergeben-marke { padding: .25rem .75rem; border-radius: 2rem; background: var(--blau-zart); color: var(--blau); font-weight: 700; font-size: .9rem; }
 .karte-kopf strong small { font: 400 .95rem var(--text-schrift); color: var(--leise); margin-right: .15rem; }
 .karte-text {
   --zeile: 1.75rem; line-height: var(--zeile); padding: 0 1rem .6rem;
@@ -237,12 +240,60 @@ ul.fehler input { width: 1.35rem; height: 1.35rem; margin: .1rem 0 0; flex: none
 .neustart { margin-top: 1.5rem; }
 
 /* ---------- Kinder ---------- */
-ul.kinder li { margin: .5rem 0; }
+.kind-eintrag { margin: .5rem 0; background: var(--papier); border: 2px solid var(--linie); border-radius: .75rem; overflow: hidden; }
+.kind-eintrag:hover, .kind-eintrag:focus-within { border-color: var(--blau); }
 button.kind-knopf {
   width: 100%; display: flex; align-items: center; gap: .8rem; text-align: left; padding: .6rem .8rem;
+  background: transparent; color: var(--tinte); border: 0; border-radius: 0; font-weight: 400;
+}
+.kind-karten { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; padding: 0 .8rem .7rem 4.35rem; margin-top: -.1rem; }
+.keine, .empfohlen { color: var(--leise); font-size: .88rem; }
+.empfohlen { flex-basis: 100%; }
+/* kleine Karten-Marke: Punkt in der Farbe der Box, rot bei zu vielen Kindern */
+.kartenchip { display: inline-flex; align-items: center; gap: .4rem; padding: .1rem .65rem; border-radius: 2rem; background: var(--blau-zart); font-weight: 700; font-variant-numeric: tabular-nums; }
+.kartenchip::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; background: var(--punkt, var(--leise)); }
+.kartenchip.b1 { --punkt: var(--box1); }
+.kartenchip.b2 { --punkt: var(--box2); }
+.kartenchip.b3 { --punkt: var(--box3); }
+.kartenchip.mehrfach { background: var(--rot-zart); color: var(--rot); box-shadow: inset 0 0 0 2px var(--rot); }
+.kartenchip.mehrfach::after { content: "!"; font-weight: 800; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.warnkasten { margin: .75rem 0; padding: .7rem .9rem; border: 2px solid var(--rot); border-radius: .75rem; background: var(--rot-zart); }
+.warnkasten b:first-child { display: block; color: var(--rot); }
+.warnkasten ul { margin: .35rem 0 0; padding-left: 1.1rem; }
+
+/* Hinweis an einer Karte: andere Kinder haben sie schon */
+.kartenhinweis { margin: 0; padding: .45rem .9rem; border-radius: .4rem; background: var(--blau-zart); font-size: .88rem; }
+.kartenhinweis.achtung { background: var(--rot-zart); border-left: 4px solid var(--rot); font-weight: 700; }
+.karte-jetzt .kartenhinweis { border-radius: 0; }
+
+ul.vergeben, ul.karten-halter { list-style: none; padding: 0; margin: .5rem 0; }
+ul.vergeben li { margin: .5rem 0; padding: .7rem .9rem; background: var(--papier); border-radius: .5rem; box-shadow: var(--schatten); }
+.vergeben-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .6rem; }
+.vergeben-text b { font: 800 1.3rem var(--titel-schrift); color: var(--blau); font-variant-numeric: tabular-nums; }
+.vergeben-text span:nth-child(2) { flex: 1 1 9rem; font-weight: 700; }
+.vergeben-text small { color: var(--leise); }
+ul.vergeben .kartenhinweis { margin-top: .5rem; }
+ul.vergeben .zeile { margin: .6rem 0 0; }
+.kartenwahl input[type=search] { width: 100%; margin-top: .35rem; }
+.treffer { display: grid; gap: .35rem; margin-top: .5rem; }
+button.treffer-knopf {
+  display: grid; grid-template-columns: 3.3rem 1fr; gap: 0 .6rem; text-align: left; padding: .45rem .8rem;
   background: var(--papier); color: var(--tinte); border-color: var(--linie); font-weight: 400;
 }
-button.kind-knopf:hover { border-color: var(--blau); }
+.treffer-knopf b { grid-row: span 2; align-self: center; font: 800 1.1rem var(--titel-schrift); color: var(--blau); font-variant-numeric: tabular-nums; }
+.treffer-knopf small { color: var(--leise); }
+.treffer-knopf.achtung { border-color: var(--rot); }
+.treffer-knopf.achtung small { color: var(--rot); font-weight: 700; }
+
+.karten-halter li { display: grid; grid-template-columns: 3.3rem 1fr auto; gap: 0 .6rem; margin: .4rem 0; padding: .6rem .8rem; background: var(--papier); border-radius: .5rem; box-shadow: var(--schatten); }
+.karten-halter .kartennr { grid-row: span 2; font: 800 1.1rem var(--titel-schrift); color: var(--blau); font-variant-numeric: tabular-nums; }
+.karten-halter .kartentitel { font-weight: 700; }
+.karten-halter .anzahl { font-size: .85rem; color: var(--leise); }
+.karten-halter .kartenkinder { grid-column: 2 / 4; color: var(--leise); font-size: .9rem; overflow-wrap: anywhere; }
+.karten-halter li.mehrfach { box-shadow: inset 0 0 0 2px var(--rot), var(--schatten); }
+.karten-halter li.mehrfach .anzahl { color: var(--rot); font-weight: 700; }
 .kind-knopf .wer { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .kind-knopf .wer b { display: block; }
 .kind-knopf .wer small { color: var(--leise); font-size: .85rem; }
@@ -275,6 +326,9 @@ ul.karten { margin: 0 0 .75rem; background: var(--papier); border-radius: .5rem;
 ul.karten li { display: flex; gap: .75rem; padding: .55rem .8rem; border-bottom: 1px solid var(--lineatur); }
 ul.karten li:last-child { border-bottom: 0; }
 ul.karten b { flex: none; min-width: 3rem; font-variant-numeric: tabular-nums; }
+ul.karten li span { flex: 1; }
+ul.karten .halter { flex: none; max-width: 40%; color: var(--blau); font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+ul.karten li.mehrfach .halter { color: var(--rot); }
 
 /* ---------- Mehr ---------- */
 .gruppe { border-top: 1px solid var(--linie); margin-top: 1.75rem; }
@@ -292,9 +346,11 @@ nav {
   position: fixed; inset: auto 0 0 0; z-index: 10; display: grid; grid-template-columns: repeat(4, 1fr);
   background: var(--papier); border-top: 1px solid var(--linie); padding-bottom: env(safe-area-inset-bottom);
 }
-nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; min-height: var(--navhoehe); padding: .3rem; border: 0; border-radius: 0; background: none; color: var(--leise); font-weight: 400; font-size: .8rem; }
+nav button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; min-height: var(--navhoehe); padding: .3rem; border: 0; border-radius: 0; background: none; color: var(--leise); font-weight: 400; font-size: .8rem; }
 nav svg { width: 3.2rem; height: 1.9rem; padding: .2rem 0; border-radius: 1rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 nav button[aria-current=true] { color: var(--blau); font-weight: 700; }
+/* roter Punkt: eine Karte ist an zu viele Kinder vergeben */
+nav button[data-warnung]::after { content: ""; position: absolute; top: .55rem; left: calc(50% + .95rem); width: .7rem; height: .7rem; border-radius: 50%; background: var(--rot); border: 2px solid var(--papier); }
 nav button[aria-current=true] svg { background: var(--blau-zart); }
 
 #meldung {

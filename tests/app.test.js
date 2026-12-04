@@ -9,7 +9,8 @@ import { analysiere } from "../js/analyse.js";
 import { gewichte, naechsteKarte } from "../js/plan.js";
 import { KARTEN, BEREICHE } from "../js/karten.js";
 import { SCHWERPUNKTE, KARTENTIPPS, tippFuer } from "../js/schwerpunkte.js";
-import { bereinige } from "../js/speicher.js";
+import { bereinige, leererStand } from "../js/speicher.js";
+import * as vergabe from "../js/vergabe.js";
 
 const lex = new Lexikon(text);
 const vorschlag = new Vorschlag(lex);
@@ -248,4 +249,82 @@ test("Der Tipp passt zur empfohlenen Karte", () => {
     assert.ok(tipp.includes(wort), `${kind} → ${karte}: ${tipp}`);
   }
   assert.ok(!tippFuer("konsonanten", "4/13").includes("weich (b, d, g)"));
+});
+
+test("Einstellungen: Standardwerte, ungültige Werte, altes Sicherungsformat", () => {
+  assert.deepEqual(leererStand().einstellungen, { klasse: 2, letztesKind: "", warnAb: 2 });
+  // alte Sicherung ohne Einstellungen und ohne vergebene Karten
+  const alt = bereinige({ kinder: [{ id: "k1", kuerzel: "A", klasse: 3 }] });
+  assert.deepEqual(alt.einstellungen, { klasse: 2, letztesKind: "", warnAb: 2 });
+  assert.deepEqual(alt.kinder[0].zugewiesen, []);
+  // gültige Werte bleiben erhalten, das gemerkte Kind muss existieren
+  const gut = bereinige({ kinder: [{ id: "k1", kuerzel: "A" }], einstellungen: { klasse: 4, letztesKind: "k1", warnAb: 3 } });
+  assert.deepEqual(gut.einstellungen, { klasse: 4, letztesKind: "k1", warnAb: 3 });
+  assert.equal(bereinige({ kinder: [], einstellungen: { warnAb: 0 } }).einstellungen.warnAb, 0);
+  const schlecht = bereinige({ kinder: [{ id: "k1", kuerzel: "A" }], einstellungen: { klasse: 7, letztesKind: "weg", warnAb: 1 } });
+  assert.deepEqual(schlecht.einstellungen, { klasse: 2, letztesKind: "", warnAb: 2 });
+  for (const warnAb of [11, 2.5, "3", null]) assert.equal(bereinige({ kinder: [], einstellungen: { warnAb } }).einstellungen.warnAb, 2);
+  assert.deepEqual(bereinige({ kinder: [], einstellungen: [1, 2] }).einstellungen, { klasse: 2, letztesKind: "", warnAb: 2 });
+});
+
+test("Sicherung: vergebene Karten werden geprüft und nur einmal gespeichert", () => {
+  const s = bereinige({ kinder: [{ id: "k1", kuerzel: "A", zugewiesen: [
+    { karte: "16/1", seit: "2026-12-04T10:00:00Z" }, { karte: "16/1", seit: "x" }, { karte: "<b>", seit: "" }, { karte: 5 }, null, "12/4",
+    { karte: "12/4" }] }] });
+  assert.deepEqual(s.kinder[0].zugewiesen, [{ karte: "16/1", seit: "2026-12-04T10:00:00Z" }, { karte: "12/4", seit: "" }]);
+  // Hin und zurück über JSON, wie bei der Sicherungsdatei
+  assert.deepEqual(bereinige(JSON.parse(JSON.stringify(s))), s);
+});
+
+const neuesKind = (id, extra = {}) => ({ id, kuerzel: id.toUpperCase(), klasse: 2, erledigt: [], zugewiesen: [], verlauf: [], ...extra });
+
+test("Vergabe: vergeben, zurücknehmen, erledigen", () => {
+  const k = neuesKind("a");
+  assert.equal(vergabe.vergebe(k, "16/1", "2026-12-04T10:00:00Z"), true);
+  assert.equal(vergabe.vergebe(k, "16/1"), false, "zweimal dieselbe Karte");
+  assert.deepEqual(vergabe.vergeben(k).map((z) => z.karte), ["16/1"]);
+  vergabe.vergebe(k, "9/6");
+  assert.deepEqual(vergabe.vergeben(k).map((z) => z.karte), ["9/6", "16/1"], "nach Bereich sortiert, nicht als Text");
+  vergabe.erledige(k, "16/1");
+  assert.deepEqual(k.erledigt, ["16/1"]);
+  assert.deepEqual(vergabe.vergeben(k).map((z) => z.karte), ["9/6"]);
+  vergabe.nimmZurueck(k, "9/6");
+  assert.deepEqual(k.zugewiesen, []);
+  assert.deepEqual(k.erledigt, ["16/1"], "zurücknehmen heißt nicht erledigt");
+  // eine erledigte Karte erneut vergeben öffnet sie wieder
+  assert.equal(vergabe.vergebe(k, "16/1"), true);
+  assert.deepEqual(k.erledigt, []);
+  // Kinder aus älteren Sicherungen ohne Felder
+  assert.deepEqual(vergabe.vergeben({ erledigt: undefined }), []);
+});
+
+test("Vergabe: Warnung ab einstellbarer Anzahl", () => {
+  const [a, b, c, d] = ["a", "b", "c", "d"].map((id) => neuesKind(id));
+  for (const k of [a, b, c]) vergabe.vergebe(k, "16/1");
+  for (const k of [a, b]) vergabe.vergebe(k, "9/6");
+  vergabe.vergebe(d, "12/4");
+  const kinder = [a, b, c, d];
+  assert.deepEqual(vergabe.mehrfach(kinder, 2).map((m) => [m.karte, m.kinder.length]), [["9/6", 2], ["16/1", 3]]);
+  assert.deepEqual(vergabe.mehrfach(kinder, 3).map((m) => m.karte), ["16/1"]);
+  assert.deepEqual(vergabe.mehrfach(kinder, 4), []);
+  assert.deepEqual(vergabe.mehrfach(kinder, 0), [], "0 = keine Warnung");
+  assert.deepEqual(vergabe.andereMit(kinder, "16/1", "a").map((k) => k.id), ["b", "c"]);
+  assert.deepEqual(vergabe.andereMit(kinder, "12/4", "d"), []);
+  // erledigte Karten zählen nicht mehr mit
+  vergabe.erledige(c, "16/1");
+  assert.deepEqual(vergabe.mehrfach(kinder, 3), []);
+  assert.deepEqual(vergabe.halter(kinder).get("16/1").map((k) => k.id), ["a", "b"]);
+});
+
+test("Vergabe: Empfehlungen der Analyse zählen nicht als vergeben", () => {
+  const e = analysiere("Bal Sone Hunt", "Ball Sonne Hund", { modus: "woerter", lex });
+  const k = neuesKind("a", { verlauf: [{ ergebnis: e }] });
+  const empf = vergabe.empfohlen(k);
+  assert.ok(empf.length >= 1 && empf.length <= 3, "höchstens drei Schwerpunkte");
+  assert.deepEqual(vergabe.vergeben(k), []);
+  assert.deepEqual(vergabe.mehrfach([k, neuesKind("b", { verlauf: [{ ergebnis: e }] })], 2), [], "Empfehlungen lösen keine Warnung aus");
+  // vergebene Karte steht nicht mehr unter „empfohlen“
+  vergabe.vergebe(k, empf[0]);
+  assert.ok(!vergabe.empfohlen(k).includes(empf[0]));
+  assert.deepEqual(vergabe.empfohlen(neuesKind("c")), []);
 });

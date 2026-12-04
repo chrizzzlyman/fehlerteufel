@@ -28,6 +28,20 @@ Oben wählst du das Kind (nur Kürzel). „Prüfen“ führt in drei Schritten:
 Unter „Kinder“ entsteht aus den letzten 5 Analysen der Lernplan; erledigte Karten abhaken.
 Unter „Karten“ kannst du alle Karten durchsuchen und nach Box filtern.
 
+Klassenstufe, zuletzt gewähltes Kind und Warnschwelle bleiben nach dem Schließen der App erhalten.
+
+## Karten vergeben und Übersicht
+
+- **Vergeben:** Im Lernplan eines Kindes (Kinder, dann das Kind antippen) suchst du eine Karte über Nummer
+  („16/1“), Bereich („16“) oder Stichwort und tippst sie an. Bei einer Empfehlung der Analyse genügt „Vergeben“.
+  „Erledigt ✓“ beendet die Vergabe, „Zurücknehmen“ macht sie rückgängig.
+- **Übersicht:** Die Liste unter „Kinder“ zeigt bei jedem Kind die vergebenen Karten. Darunter steht „Vergebene Karten“,
+  nach Karte sortiert, mit den Kindern, die sie gerade haben. Empfehlungen der Analyse stehen getrennt als
+  „Empfohlen, noch nicht vergeben“ und zählen nicht mit.
+- **Warnung:** Ist dieselbe Karte an so viele Kinder vergeben, wie unter „Mehr → Kartenvergabe → Warnung ab“ eingestellt
+  (2 bis 10 Zuordnungen oder aus), erscheinen ein Hinweis in der Übersicht, ein roter Punkt an „Kinder“ und eine
+  Warnung an der Karte selbst. Schon beim Suchen und Vergeben steht, bei wem die Karte liegt.
+
 ## Gewichtung
 
 `Punkte = Anzahl Fehler × Gewicht (Klassenstufe, Lernstufe) × eigener Faktor × (0,5 + Fehlerquote)`
@@ -56,6 +70,7 @@ Keine Kinderdaten ins Repository hochladen (auch keine Sicherungsdateien).
     node --test tests/app.test.js
     python3 -m http.server 8000          # dann http://localhost:8000
     python3 tests/browser_test.py http://localhost:8000/ /tmp   # braucht Playwright und Chrome
+    python3 tests/browser_vergabe.py http://localhost:8000/ /tmp   # Kartenvergabe, Warnung, gemerkte Einstellungen
 
 Wortliste neu bauen (`pip install wordfreq`, `npm pack dictionary-de`):
 

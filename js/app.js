@@ -7,6 +7,7 @@ import { gewichte, naechsteKarte } from "./plan.js";
 import { KARTEN, BEREICHE, BOXEN, boxVonBereich, kartenName } from "./karten.js";
 import { tippFuer, SCHWERPUNKTE, STUFEN } from "./schwerpunkte.js";
 import * as speicher from "./speicher.js";
+import * as vergabe from "./vergabe.js";
 
 const VERLAUF_FUER_PLAN = 5;
 // Die eingebettete Vorschau darf weder drucken noch Dateien herunterladen
@@ -51,15 +52,25 @@ const datum = (iso) => new Date(iso).toLocaleDateString("de-DE", { day: "2-digit
 const kind = (id) => stand.kinder.find((k) => k.id === id);
 
 let meldungsUhr;
-function melde(text) {
+function melde(text, dauer = 3500) {
   const m = $("meldung");
   m.textContent = text;
   m.classList.add("da");
   clearTimeout(meldungsUhr);
-  meldungsUhr = setTimeout(() => m.classList.remove("da"), 3500);
+  meldungsUhr = setTimeout(() => m.classList.remove("da"), dauer);
 }
 function sichern() {
   if (!speicher.sichern(stand)) melde("Achtung: Dieser Browser speichert nicht dauerhaft. Bitte Sicherung herunterladen.");
+  aktualisiereWarnpunkt();
+}
+
+/** roter Punkt an „Kinder“, solange eine Karte an zu viele Kinder vergeben ist */
+function aktualisiereWarnpunkt() {
+  const n = vergabe.mehrfach(stand.kinder, stand.einstellungen.warnAb).length;
+  const knopf = document.querySelector('nav button[data-ansicht="kinder"]');
+  knopf.toggleAttribute("data-warnung", n > 0);
+  if (n) knopf.setAttribute("aria-label", `Kinder, ${n === 1 ? "1 Karte" : `${n} Karten`} mehrfach vergeben`);
+  else knopf.removeAttribute("aria-label");
 }
 
 /** Knopf, der erst beim zweiten Tippen ausführt */
@@ -78,28 +89,37 @@ function loeschKnopf(text, aktion) {
 }
 
 const mehrzahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
+const aufzaehlung = (namen) => (namen.length > 1 ? `${namen.slice(0, -1).join(", ")} und ${namen.at(-1)}` : namen[0]);
+const meineKarten = (k) => (k ? vergabe.vergeben(k).map((z) => z.karte) : []);
 const avatar = (k) => h("span", { class: "avatar", "aria-hidden": "true" },
   (k.kuerzel.replace(/[^\p{L}\p{N}]/gu, "") || k.kuerzel).slice(0, 2).toUpperCase());
 const teufel = () => document.querySelector(".kopf .teufel").cloneNode(true);
 
 // ---------- Zustand der Prüfansicht ----------
-const pruefung = { kindId: "", modus: "text", schritt: 1, basis: null, pruefen: [], ergebnis: null, ausgenommen: new Set(), gespeichert: null };
+const pruefung = { kindId: kind(stand.einstellungen.letztesKind) ? stand.einstellungen.letztesKind : "", modus: "text", schritt: 1, basis: null, pruefen: [], ergebnis: null, ausgenommen: new Set(), gespeichert: null };
 
 function einstellungenFuer(k) {
-  return { klasse: k?.klasse || Number($("klasse-ohne")?.value) || 2, faktoren: stand.faktoren };
+  return { klasse: k?.klasse || stand.einstellungen.klasse, faktoren: stand.faktoren };
+}
+
+/** Kind für die Prüfansicht wählen und für den nächsten Start merken */
+function waehleKind(id) {
+  pruefung.kindId = id;
+  stand.einstellungen.letztesKind = id;
+  sichern();
 }
 
 // ---------- Kind anlegen ----------
 function kindFormular(fertig) {
   const name = h("input", { type: "text", maxlength: "20", placeholder: "Kürzel, z. B. M.K.", "aria-label": "Kürzel des Kindes" });
-  const klasse = h("select", { "aria-label": "Klassenstufe" }, [1, 2, 3, 4].map((n) => h("option", { value: n, selected: n === 2 }, `Klasse ${n}`)));
+  const klasse = h("select", { "aria-label": "Klassenstufe" }, [1, 2, 3, 4].map((n) => h("option", { value: n, selected: n === stand.einstellungen.klasse }, `Klasse ${n}`)));
   const form = h("form", {
     class: "zeile",
     onsubmit: (e) => {
       e.preventDefault();
       const kuerzel = name.value.trim();
       if (!kuerzel) return name.focus();
-      const k = { id: speicher.neueId(), kuerzel, klasse: Number(klasse.value), erledigt: [], verlauf: [] };
+      const k = { id: speicher.neueId(), kuerzel, klasse: Number(klasse.value), erledigt: [], zugewiesen: [], verlauf: [] };
       stand.kinder.push(k);
       sichern();
       fertig(k);
@@ -109,22 +129,33 @@ function kindFormular(fertig) {
 }
 
 function zeigeKindwahl() {
+  const k = kind(pruefung.kindId);
   const wahl = h("select", {
     id: "kindwahl", "aria-label": "Kind",
-    onchange: (e) => { pruefung.kindId = e.target.value; zeigeKindwahl(); if (pruefung.ergebnis) zeigeErgebnis(); },
+    onchange: (e) => { waehleKind(e.target.value); zeigeKindwahl(); if (pruefung.ergebnis) zeigeErgebnis(); },
   },
     h("option", { value: "" }, "Ohne Kind"),
-    stand.kinder.map((k) => h("option", { value: k.id, selected: k.id === pruefung.kindId }, `${k.kuerzel} · Klasse ${k.klasse}`)));
-  const ohne = !pruefung.kindId && h("select", { id: "klasse-ohne", "aria-label": "Klassenstufe", onchange: () => pruefung.ergebnis && zeigeErgebnis() },
-    [1, 2, 3, 4].map((n) => h("option", { value: n, selected: n === 2 }, `Klasse ${n}`)));
+    stand.kinder.map((x) => h("option", { value: x.id, selected: x.id === pruefung.kindId }, x.kuerzel)));
+  // Klassenstufe des gewählten Kindes, ohne Kind die allgemeine Einstellung. Beides bleibt gespeichert.
+  const aktuell = k ? k.klasse : stand.einstellungen.klasse;
+  const klasse = h("select", {
+    id: "klasse-wahl", "aria-label": k ? `Klassenstufe von ${k.kuerzel}` : "Klassenstufe",
+    onchange: (e) => {
+      const n = Number(e.target.value);
+      if (k) k.klasse = n; else stand.einstellungen.klasse = n;
+      sichern();
+      zeigeKindwahl();
+      if (pruefung.ergebnis) zeigeErgebnis();
+    },
+  }, [1, 2, 3, 4].map((n) => h("option", { value: n, selected: n === aktuell }, `Klasse ${n}`)));
   const neu = h("button", {
     type: "button", class: "leise",
     onclick: () => {
       const ziel = $("neues-kind");
-      leeren(ziel, ziel.firstChild ? null : kindFormular((k) => { pruefung.kindId = k.id; leeren(ziel); zeigeKindwahl(); }));
+      leeren(ziel, ziel.firstChild ? null : kindFormular((nk) => { waehleKind(nk.id); leeren(ziel); zeigeKindwahl(); }));
     },
   }, "+ Kind");
-  leeren($("kindzeile"), wahl, ohne, neu);
+  leeren($("kindzeile"), wahl, klasse, neu);
 }
 
 function zeigeModi() {
@@ -313,25 +344,47 @@ function analysieren() {
 
 const gewertet = () => ({ ...pruefung.ergebnis, fehler: pruefung.ergebnis.fehler.filter((f) => !pruefung.ausgenommen.has(f.id)) });
 
-function kartenBlock(s, erledigt, beiErledigt) {
+/** Hinweis, wenn andere Kinder dieselbe Karte schon haben. Warnung ab der eingestellten Anzahl. */
+function kartenHinweis(k, nr, meine) {
+  if (!k) return null;
+  const andere = vergabe.andereMit(stand.kinder, nr, k.id).map((x) => x.kuerzel);
+  if (!andere.length) return null;
+  const gesamt = andere.length + 1;
+  const warnAb = stand.einstellungen.warnAb;
+  const warnung = warnAb > 0 && gesamt >= warnAb;
+  const satz = `Diese Karte ist ${meine ? "auch" : "schon"} an ${aufzaehlung(andere)} vergeben`;
+  const zusatz = !warnung ? "" : meine ? ` (zusammen ${gesamt} Kinder)` : `. Mit ${k.kuerzel} wären es ${gesamt} Kinder`;
+  return { warnung, text: `${warnung ? "Achtung: " : ""}${satz}${zusatz}.` };
+}
+
+const hinweisZeile = (hinweis) => hinweis && h("p", { class: hinweis.warnung ? "kartenhinweis achtung" : "kartenhinweis" }, hinweis.text);
+
+/** aktionen: { kind, beiErledigt, beiVergeben }. Ohne Kind gibt es keine Vergabe. */
+function kartenBlock(s, erledigt, aktionen = {}) {
+  const { kind: k, beiErledigt, beiVergeben } = aktionen;
   const naechste = naechsteKarte(s, erledigt);
-  const weitere = s.karten.filter((k) => k !== naechste);
+  const weitere = s.karten.filter((x) => x !== naechste);
   const tipp = h("p", { class: "tipp" }, h("b", {}, "Tipp für das Kind: "), kindertipp(s, erledigt));
   if (!s.karten.length) return [h("p", { class: "hinweis" }, "Dafür gibt es keine Karte in den Boxen."), tipp];
   const box = KARTEN[naechste]?.box;
+  const meine = !!k && !!naechste && meineKarten(k).includes(naechste);
   return [
     naechste
       ? h("div", { class: "karte-jetzt" },
         h("span", { class: `box box${box}` }, BOXEN[box]),
         h("div", { class: "karte-kopf" },
           h("strong", {}, h("small", {}, "Karte "), naechste),
-          beiErledigt && h("button", { type: "button", class: "leise", onclick: () => beiErledigt(naechste) }, "Erledigt ✓")),
+          h("div", { class: "karte-aktionen" },
+            meine && h("span", { class: "vergeben-marke" }, "Vergeben ✓"),
+            !meine && beiVergeben && h("button", { type: "button", class: "leise", onclick: () => beiVergeben(naechste) }, "Vergeben"),
+            beiErledigt && h("button", { type: "button", class: "leise", onclick: () => beiErledigt(naechste) }, "Erledigt ✓"))),
+        hinweisZeile(kartenHinweis(k, naechste, meine)),
         h("div", { class: "karte-text" }, h("p", { class: "titel" }, KARTEN[naechste]?.titel), tipp))
       : [h("p", { class: "hinweis" }, "Alle vorgeschlagenen Karten sind erledigt."), tipp],
     weitere.length && h("details", {},
       h("summary", {}, `Weitere Karten danach (${weitere.length})`),
-      h("ol", {}, weitere.map((k) => h("li", { class: erledigt.includes(k) ? "fertig" : "" },
-        `${kartenName(k)}: ${KARTEN[k]?.titel}${erledigt.includes(k) ? " ✓" : ""}`)))),
+      h("ol", {}, weitere.map((x) => h("li", { class: erledigt.includes(x) ? "fertig" : "" },
+        `${kartenName(x)}: ${KARTEN[x]?.titel}${erledigt.includes(x) ? " ✓" : ""}`)))),
   ];
 }
 
@@ -345,7 +398,7 @@ function beispiel(text) {
   return h("li", {}, h("span", { class: "alt" }, teile[0]), h("span", { class: "pfeil" }, "→"), h("span", { class: "neu" }, teile[1]));
 }
 
-function schwerpunktBlock(s, hoechste, erledigt = [], beiErledigt = null) {
+function schwerpunktBlock(s, hoechste, erledigt = [], aktionen = {}) {
   return h("article", { class: s.jetzt ? "schwerpunkt jetzt" : "schwerpunkt" },
     h("header", {},
       h("h3", {}, s.name),
@@ -353,19 +406,19 @@ function schwerpunktBlock(s, hoechste, erledigt = [], beiErledigt = null) {
     h("div", { class: "balken", role: "img", "aria-label": `Gewicht ${s.punkte.toFixed(1)}` },
       h("i", { style: `width:${Math.max(4, Math.round((s.punkte / hoechste) * 100))}%` })),
     h("ul", { class: "paare" }, s.beispiele.slice(0, 6).map(beispiel)),
-    kartenBlock(s, erledigt, beiErledigt));
+    kartenBlock(s, erledigt, aktionen));
 }
 
-function schwerpunktListen(plan, erledigt, beiErledigt) {
+function schwerpunktListen(plan, erledigt, aktionen = {}) {
   const hoechste = Math.max(...plan.schwerpunkte.map((s) => s.punkte), 0.001);
   const jetzt = plan.schwerpunkte.filter((s) => s.jetzt);
   const spaeter = plan.schwerpunkte.filter((s) => !s.jetzt);
   return [
     jetzt.length && h("h2", {}, "Jetzt üben"),
-    jetzt.map((s) => schwerpunktBlock(s, hoechste, erledigt, beiErledigt)),
+    jetzt.map((s) => schwerpunktBlock(s, hoechste, erledigt, aktionen)),
     spaeter.length && h("details", { class: "spaeter" },
       h("summary", {}, `Später oder beobachten (${spaeter.length})`),
-      spaeter.map((s) => schwerpunktBlock(s, hoechste, erledigt, beiErledigt))),
+      spaeter.map((s) => schwerpunktBlock(s, hoechste, erledigt, aktionen))),
     plan.zusatz.map((z) => h("p", { class: "zusatz" }, h("b", {}, `Zusätzlich: ${z.grund}. `), `${kartenName(z.karte)} (${KARTEN[z.karte].titel})`)),
   ];
 }
@@ -397,7 +450,7 @@ function zeigeErgebnis() {
   leeren($("ergebnis"),
     h("h2", {}, e.fehler.length ? `${e.falscheWoerter} von ${mehrzahl(e.wortzahl, "Wort", "Wörtern")} mit Fehlern` : "Keine Fehler gefunden"),
     e.hinweise.map((t) => h("p", { class: "hinweis" }, t)),
-    schwerpunktListen(plan, k?.erledigt || []),
+    schwerpunktListen(plan, k?.erledigt || [], k ? { kind: k, beiVergeben: (nr) => kartevergeben(k, nr) } : {}),
     h("h2", {}, "Fehler im Text"),
     h("p", { class: "markiert" }, markierterText(e)),
     h("p", { id: "fehlerinfo", class: "hinweis", "aria-live": "polite" }, e.fehler.length ? "Tippe auf eine Markierung für Einzelheiten. ‸ = Zeichen fehlt." : ""),
@@ -419,7 +472,7 @@ function zeigeErgebnis() {
     plan.schwerpunkte.length && h("div", { class: "aktionsleiste" },
       k && h("button", { type: "button", id: "speichern", disabled: gespeichert, onclick: speichereErgebnis },
         gespeichert ? "Gespeichert ✓" : `Für ${k.kuerzel} speichern`),
-      h("button", { type: "button", class: k ? "leise" : "", onclick: () => zeigeTippkarte(k?.kuerzel || "", plan, k?.erledigt || []) }, "Tippkarte für das Kind")));
+      h("button", { type: "button", class: k ? "leise" : "", onclick: () => zeigeTippkarte(k?.kuerzel || "", plan, k?.erledigt || [], meineKarten(k)) }, "Tippkarte für das Kind")));
   const spaeter = document.querySelector("#ergebnis .spaeter");
   if (spaeter && spaeterOffen) spaeter.open = true;
 }
@@ -448,19 +501,67 @@ function speichereErgebnis() {
   melde(`Gespeichert für ${k.kuerzel}`);
 }
 
+// ---------- Karten vergeben ----------
+function zeichneNeu() {
+  if (!$("ansicht-kinder").hidden) zeigeKinder();
+  if (!$("ansicht-pruefen").hidden && pruefung.ergebnis) zeigeErgebnis();
+}
+
+function kartevergeben(k, nr) {
+  if (!vergabe.vergebe(k, nr)) return melde(`${k.kuerzel} hat Karte ${nr} schon.`);
+  sichern();
+  const hinweis = kartenHinweis(k, nr, true);
+  melde(`Karte ${nr} an ${k.kuerzel} vergeben.${hinweis?.warnung ? " " + hinweis.text : ""}`, hinweis?.warnung ? 7000 : 3500);
+  zeichneNeu();
+}
+
+/** Treffer für Nummer („16/1“), Bereich („16“) oder Stichwort */
+function sucheKarten(suche) {
+  const s = suche.trim().toLowerCase();
+  return Object.values(KARTEN).filter((k) => !s || k.nr === s
+    || (s.includes("/") ? k.nr.startsWith(s) : /^\d+$/.test(s) ? k.bereich === Number(s) : `${k.titel} ${BEREICHE[k.bereich]}`.toLowerCase().includes(s)));
+}
+
+/** Suchfeld mit Trefferliste: Antippen vergibt die Karte */
+function kartenwahl(k) {
+  const treffer = h("div", { class: "treffer" });
+  const zeige = () => {
+    const s = feld.value.trim();
+    if (!s) return leeren(treffer);
+    const liste = sucheKarten(s).slice(0, 8);
+    leeren(treffer, liste.length ? liste.map((karte) => {
+      const hat = meineKarten(k).includes(karte.nr);
+      const andere = vergabe.andereMit(stand.kinder, karte.nr, k.id).map((x) => x.kuerzel);
+      const warnAb = stand.einstellungen.warnAb;
+      const warnung = !hat && andere.length > 0 && warnAb > 0 && andere.length + 1 >= warnAb;
+      return h("button", { type: "button", class: `treffer-knopf${warnung ? " achtung" : ""}`, disabled: hat, onclick: () => kartevergeben(k, karte.nr) },
+        h("b", {}, karte.nr),
+        h("span", {}, karte.titel),
+        h("small", {}, [BOXEN[karte.box], hat ? "schon vergeben" : andere.length ? `${warnung ? "Achtung: " : ""}schon bei ${aufzaehlung(andere)}` : ""].filter(Boolean).join(", ")));
+    }) : h("p", { class: "hinweis" }, "Keine Karte gefunden."));
+  };
+  const feld = h("input", {
+    type: "search", placeholder: "Karte suchen: 16/1, ie, Verlängern", "aria-label": "Karte zum Vergeben suchen", autocomplete: "off", oninput: zeige,
+  });
+  return h("div", { class: "kartenwahl" }, feld, treffer);
+}
+
 // ---------- Tippkarte ----------
 function schliesseTippkarte() {
   document.body.classList.remove("tippkarte-offen");
   leeren($("tippkarte"));
 }
 
-function zeigeTippkarte(name, plan, erledigt) {
+function zeigeTippkarte(name, plan, erledigt, vergebene = []) {
   $("meldung").classList.remove("da");
   const punkte = plan.schwerpunkte.filter((s) => s.jetzt);
   const zeilen = punkte.map((s) => ({ s, karte: naechsteKarte(s, erledigt) }));
+  const gezeigt = new Set(zeilen.map((z) => z.karte));
+  const weitere = vergebene.filter((nr) => !gezeigt.has(nr));
   const alsText = [
     `Dein Rechtschreib-Tipp${name ? " für " + name : ""}`,
     ...zeilen.map(({ s, karte }, i) => `\n${i + 1}. ${s.name}\n${kindertipp(s, erledigt)}${karte ? `\nDeine Karte: ${kartenName(karte)}` : ""}`),
+    ...(weitere.length ? [`\nWeitere Karten für dich:\n${weitere.map((nr) => `${kartenName(nr)} (${KARTEN[nr]?.titel || ""})`).join("\n")}`] : []),
   ].join("\n");
   const blatt = h("div", { class: "blatt", role: "dialog", "aria-modal": "true", "aria-label": "Tippkarte", tabindex: "-1" },
     h("div", { class: "blatt-kopf" },
@@ -471,7 +572,10 @@ function zeigeTippkarte(name, plan, erledigt) {
     zeilen.length ? zeilen.map(({ s, karte }, i) => h("section", {},
       h("h3", {}, `${i + 1}. ${s.name}`),
       h("p", {}, kindertipp(s, erledigt)),
-      karte && h("p", { class: "deinekarte" }, `Deine Karte: ${kartenName(karte)}`))) : h("p", {}, "Super, im Moment gibt es nichts zu üben!"),
+      karte && h("p", { class: "deinekarte" }, `Deine Karte: ${kartenName(karte)}`))) : !weitere.length && h("p", {}, "Super, im Moment gibt es nichts zu üben!"),
+    weitere.length && h("section", {},
+      h("h3", {}, "Weitere Karten für dich"),
+      weitere.map((nr) => [h("p", {}, KARTEN[nr]?.titel), h("p", { class: "deinekarte" }, kartenName(nr))])),
     h("div", { class: "zeile nichtdrucken" },
       !VORSCHAU && h("button", { type: "button", onclick: () => window.print() }, "Drucken"),
       h("button", {
@@ -493,6 +597,73 @@ function zeigeTippkarte(name, plan, erledigt) {
 
 // ---------- Kinder ----------
 let offenesKind = "";
+
+/** Übersicht: Warnung, Karten je Kind, Kinder je Karte */
+function kinderUebersicht() {
+  const warnAb = stand.einstellungen.warnAb;
+  const mehr = vergabe.mehrfach(stand.kinder, warnAb);
+  const konflikt = new Set(mehr.map((m) => m.karte));
+  const nachKarte = [...vergabe.halter(stand.kinder)].sort((a, b) => vergabe.nachNummer(a[0], b[0]));
+  const namen = (kinder) => kinder.map((x) => x.kuerzel).join(", ");
+  const eintrag = (x) => {
+    const eigene = vergabe.vergeben(x);
+    const empf = vergabe.empfohlen(x, stand.faktoren, VERLAUF_FUER_PLAN);
+    return h("li", { class: "kind-eintrag" },
+      h("button", { type: "button", class: "kind-knopf", onclick: () => { offenesKind = x.id; zeigeKinder(); window.scrollTo(0, 0); } },
+        avatar(x),
+        h("span", { class: "wer" }, h("b", {}, x.kuerzel), h("small", {}, `Klasse ${x.klasse}, ${mehrzahl(x.verlauf.length, "Analyse", "Analysen")}`))),
+      h("div", { class: "kind-karten" },
+        eigene.length
+          ? eigene.map((z) => h("span", { class: `kartenchip b${KARTEN[z.karte]?.box || 0}${konflikt.has(z.karte) ? " mehrfach" : ""}` },
+            konflikt.has(z.karte) && h("span", { class: "sr" }, "mehrfach vergeben: "), z.karte))
+          : h("span", { class: "keine" }, "Keine Karte vergeben"),
+        empf.length && h("small", { class: "empfohlen" }, `Empfohlen, noch nicht vergeben: ${empf.join(", ")}`)));
+  };
+  return [
+    mehr.length && h("div", { class: "warnkasten" },
+      h("b", {}, `${mehr.length === 1 ? "1 Karte ist" : `${mehr.length} Karten sind`} an ${warnAb} oder mehr Kinder vergeben`),
+      h("ul", {}, mehr.map((m) => h("li", {}, h("b", {}, m.karte), ` ${KARTEN[m.karte]?.titel || ""}: ${namen(m.kinder)}`)))),
+    stand.kinder.length
+      ? h("ul", { class: "kinder" }, stand.kinder.map(eintrag))
+      : h("p", { class: "leer" }, "Noch kein Kind angelegt. Mit einem Kürzel kannst du Ergebnisse speichern und Karten vergeben."),
+    nachKarte.length && [
+      h("h2", {}, "Vergebene Karten"),
+      h("p", { class: "hinweis" }, "Nach Karte sortiert: wer sie gerade hat."),
+      h("ul", { class: "karten-halter" }, nachKarte.map(([karte, wer]) => h("li", { class: konflikt.has(karte) ? "mehrfach" : "" },
+        h("b", { class: "kartennr" }, karte),
+        h("span", { class: "kartentitel" }, KARTEN[karte]?.titel || ""),
+        wer.length > 1 && h("span", { class: "anzahl" }, `${wer.length} Kinder`),
+        h("span", { class: "kartenkinder" }, namen(wer))))),
+    ],
+  ];
+}
+
+/** Vergebene Karten eines Kindes und Suche, um weitere zu vergeben */
+function kartenAbschnitt(k) {
+  const meine = vergabe.vergeben(k);
+  const fertig = () => { sichern(); zeigeKinder(); };
+  const zeile = (z) => {
+    const box = KARTEN[z.karte]?.box;
+    return h("li", {},
+      h("div", { class: "vergeben-text" },
+        h("b", {}, z.karte),
+        h("span", {}, KARTEN[z.karte]?.titel || ""),
+        box && h("span", { class: `box box${box}` }, BOXEN[box]),
+        z.seit && h("small", {}, `seit ${datum(z.seit)}`)),
+      hinweisZeile(kartenHinweis(k, z.karte, true)),
+      h("div", { class: "zeile" },
+        h("button", { type: "button", class: "leise", onclick: () => { vergabe.erledige(k, z.karte); fertig(); } }, "Erledigt ✓"),
+        h("button", { type: "button", class: "leise", onclick: () => { vergabe.nimmZurueck(k, z.karte); fertig(); } }, "Zurücknehmen")));
+  };
+  return h("section", { class: "vergabe" },
+    h("h2", {}, "Vergebene Karten"),
+    meine.length
+      ? h("ul", { class: "vergeben" }, meine.map(zeile))
+      : h("p", { class: "hinweis" }, "Noch keine Karte vergeben. Suche unten eine Karte oder tippe bei einer Empfehlung auf „Vergeben“."),
+    h("p", { class: "hinweis" }, "Weitere Karte vergeben:"),
+    kartenwahl(k));
+}
+
 function zeigeKinder() {
   const ziel = $("ansicht-kinder");
   const k = kind(offenesKind);
@@ -500,18 +671,14 @@ function zeigeKinder() {
     return leeren(ziel,
       h("h2", {}, "Kinder"),
       h("p", { class: "hinweis" }, "Bitte nur Kürzel verwenden, keine vollen Namen."),
-      stand.kinder.length
-        ? h("ul", { class: "kinder" }, stand.kinder.map((x) => h("li", {},
-          h("button", { type: "button", class: "kind-knopf", onclick: () => { offenesKind = x.id; zeigeKinder(); window.scrollTo(0, 0); } },
-            avatar(x),
-            h("span", { class: "wer" }, h("b", {}, x.kuerzel), h("small", {}, `Klasse ${x.klasse}, ${mehrzahl(x.verlauf.length, "Analyse", "Analysen")}`))))))
-        : h("p", { class: "leer" }, "Noch kein Kind angelegt. Mit einem Kürzel kannst du Ergebnisse speichern."),
+      kinderUebersicht(),
       h("h3", { class: "neu-anlegen" }, "Neues Kind"),
       kindFormular(() => { zeigeKinder(); zeigeKindwahl(); }));
   }
   const letzte = k.verlauf.slice(-VERLAUF_FUER_PLAN);
   const plan = gewichte(letzte.map((v) => v.ergebnis), einstellungenFuer(k));
-  const abhaken = (nr) => { k.erledigt.push(nr); sichern(); zeigeKinder(); };
+  const abhaken = (nr) => { vergabe.erledige(k, nr); sichern(); zeigeKinder(); };
+  const aktionen = { kind: k, beiErledigt: abhaken, beiVergeben: (nr) => kartevergeben(k, nr) };
   leeren(ziel,
     h("button", { type: "button", class: "verweis zurueck", onclick: () => { offenesKind = ""; zeigeKinder(); } }, "Alle Kinder"),
     h("div", { class: "titelzeile" },
@@ -519,10 +686,12 @@ function zeigeKinder() {
       h("h2", {}, `Lernplan ${k.kuerzel}`),
       h("select", { "aria-label": "Klassenstufe", onchange: (e) => { k.klasse = Number(e.target.value); sichern(); zeigeKinder(); zeigeKindwahl(); } },
         [1, 2, 3, 4].map((n) => h("option", { value: n, selected: n === k.klasse }, `Klasse ${n}`)))),
+    kartenAbschnitt(k),
     letzte.length
-      ? [h("p", { class: "hinweis" }, letzte.length === 1 ? "Aus der letzten gespeicherten Analyse." : `Aus den letzten ${letzte.length} gespeicherten Analysen.`),
-        schwerpunktListen(plan, k.erledigt, abhaken),
-        h("button", { type: "button", class: "haupt", onclick: () => zeigeTippkarte(k.kuerzel, plan, k.erledigt) }, "Tippkarte für das Kind")]
+      ? [h("h2", {}, "Empfehlung aus der Analyse"),
+        h("p", { class: "hinweis" }, letzte.length === 1 ? "Aus der letzten gespeicherten Analyse." : `Aus den letzten ${letzte.length} gespeicherten Analysen.`),
+        schwerpunktListen(plan, k.erledigt, aktionen),
+        h("button", { type: "button", class: "haupt", onclick: () => zeigeTippkarte(k.kuerzel, plan, k.erledigt, meineKarten(k)) }, "Tippkarte für das Kind")]
       : h("p", { class: "leer" }, "Noch keine Analyse gespeichert. Prüfe einen Text und tippe auf „Speichern“."),
     k.erledigt.length && [
       h("h2", {}, "Erledigte Karten"),
@@ -545,6 +714,7 @@ function zeigeKinder() {
         stand.kinder = stand.kinder.filter((x) => x.id !== k.id);
         offenesKind = "";
         if (pruefung.kindId === k.id) { pruefung.kindId = ""; verwerfeErgebnis(); }
+        if (stand.einstellungen.letztesKind === k.id) stand.einstellungen.letztesKind = "";
         sichern();
         zeigeKinder();
         zeigeKindwahl();
@@ -556,19 +726,25 @@ let kartenBox = 0; // 0 = alle Boxen
 
 function zeigeKartenliste(suche = "") {
   const s = suche.trim().toLowerCase();
+  const wer = vergabe.halter(stand.kinder);
+  const warnAb = stand.einstellungen.warnAb;
   leeren($("boxfilter"), [[0, "Alle"], [1, BOXEN[1]], [2, BOXEN[2]], [3, BOXEN[3]]].map(([nr, name]) => h("button", {
     type: "button", class: "chip", "aria-pressed": String(kartenBox === nr),
     onclick: () => { kartenBox = nr; zeigeKartenliste($("kartensuche").value); },
   }, name)));
   const bloecke = [1, 2, 3].filter((box) => !kartenBox || box === kartenBox).map((box) => {
     const bereiche = Object.entries(BEREICHE).filter(([nr]) => boxVonBereich(Number(nr)) === box).map(([nr, titel]) => {
-      const karten = Object.values(KARTEN).filter((k) => k.bereich === Number(nr) &&
-        (!s || k.nr === s || (!s.includes("/") && `${k.titel} ${titel}`.toLowerCase().includes(s)) || (s.includes("/") && k.nr.startsWith(s))));
+      const karten = sucheKarten(s).filter((k) => k.bereich === Number(nr));
       if (s && !karten.length) return null;
       return h("details", { open: !!s },
         h("summary", {}, h("span", { class: "nr" }, nr), h("span", {}, titel)),
         karten.length
-          ? h("ul", { class: "karten" }, karten.map((k) => h("li", {}, h("b", {}, k.nr), h("span", {}, k.titel))))
+          ? h("ul", { class: "karten" }, karten.map((k) => {
+            const hat = wer.get(k.nr) || [];
+            return h("li", { class: warnAb > 0 && hat.length >= warnAb ? "mehrfach" : "" },
+              h("b", {}, k.nr), h("span", {}, k.titel),
+              hat.length > 0 && h("small", { class: "halter" }, hat.map((x) => x.kuerzel).join(", ")));
+          }))
           : h("p", { class: "hinweis" }, "Eigene Karten (nicht in der Übersicht aufgeführt)."));
     }).filter(Boolean);
     return bereiche.length ? h("section", {}, h("h2", {}, h("span", { class: `box box${box}` }, BOXEN[box])), bereiche) : null;
@@ -590,7 +766,7 @@ function zeigeMehr() {
         stand = speicher.bereinige(JSON.parse(await f.text()));
         sichern();
         baueWortschatz();
-        pruefung.kindId = "";
+        pruefung.kindId = kind(stand.einstellungen.letztesKind) ? stand.einstellungen.letztesKind : "";
         offenesKind = "";
         verwerfeErgebnis();
         zeigeKindwahl();
@@ -617,6 +793,15 @@ function zeigeMehr() {
             },
           }, [[0, "ausblenden"], [0.5, "weniger"], [1, "normal"], [2, "wichtiger"]].map(([w, t]) =>
             h("option", { value: w, selected: (stand.faktoren[id] ?? 1) === w }, t)))))))),
+    gruppe("Kartenvergabe",
+      h("p", { class: "hinweis" }, "Du vergibst Karten im Lernplan eines Kindes (Kinder, dann das Kind antippen). Die App warnt, wenn dieselbe Karte an zu viele Kinder vergeben ist."),
+      h("label", { class: "faktor" },
+        h("span", {}, "Warnung ab"),
+        h("select", {
+          "aria-label": "Warnung ab Zuordnungen",
+          onchange: (e) => { stand.einstellungen.warnAb = Number(e.target.value); sichern(); },
+        }, [...[2, 3, 4, 5, 6, 8, 10].map((n) => [n, `${n} Zuordnungen`]), [0, "keine Warnung"]].map(([w, name]) =>
+          h("option", { value: w, selected: stand.einstellungen.warnAb === w }, name))))),
     gruppe("Eigene Wörter",
       h("p", { class: "hinweis" }, "Namen, Orte, Klassenwörter, durch Leerzeichen getrennt."),
       eigene,
@@ -662,7 +847,13 @@ function wechsle(ansicht) {
   window.scrollTo(0, 0);
 }
 
-for (const b of document.querySelectorAll("nav button")) b.addEventListener("click", () => wechsle(b.dataset.ansicht));
+for (const b of document.querySelectorAll("nav button")) {
+  b.addEventListener("click", () => {
+    // ein zweiter Tipp auf „Kinder“ führt aus dem Lernplan zurück zur Liste
+    if (b.dataset.ansicht === "kinder" && b.getAttribute("aria-current") === "true") offenesKind = "";
+    wechsle(b.dataset.ansicht);
+  });
+}
 for (const b of document.querySelectorAll(".stufen button")) {
   b.addEventListener("click", () => {
     const n = Number(b.dataset.schritt);
@@ -682,6 +873,7 @@ $("leeren").addEventListener("click", neuAnfangen);
 document.addEventListener("keydown", (e) => e.key === "Escape" && schliesseTippkarte());
 
 $("vorschauhinweis").hidden = !VORSCHAU;
+aktualisiereWarnpunkt();
 zeigeKindwahl();
 zeigeModi();
 
